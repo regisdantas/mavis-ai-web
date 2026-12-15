@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react'
 import { executeAI } from '../../../services/aiService'
+import { DEFAULT_AI_MODEL } from '../../../services/aiModels'
+import { getAIErrorMessage, isAIConnectionError } from '../../../services/aiErrors'
 import { getOpenAIKey, saveOpenAIKey } from '../../../services/openAIKeyService'
 
 interface UseNoteAIProps {
@@ -22,6 +24,7 @@ export interface NoteAIControls {
   apiKeyInput: string
   setApiKeyInput: (apiKey: string) => void
   requiresApiKey: boolean
+  changeApiKey: () => void
   error: string
   openAssistant: () => Promise<void>
   closeAssistant: () => void
@@ -130,6 +133,12 @@ export function useNoteAI({
     setError('')
   }
 
+  const changeApiKey = () => {
+    setRequiresApiKey(true)
+    setApiKeyInput('')
+    setError('')
+  }
+
   const submitInstruction = async () => {
     if (aiLoading) {
       return
@@ -183,7 +192,7 @@ export function useNoteAI({
           systemPrompt,
           userInstruction,
           selectedText,
-          'gpt-6-luna',
+          DEFAULT_AI_MODEL,
           apiKey
         )
 
@@ -198,7 +207,7 @@ export function useNoteAI({
           systemPrompt,
           userInstruction,
           noteText,
-          'gpt-6-luna',
+          DEFAULT_AI_MODEL,
           apiKey
         )
 
@@ -208,7 +217,10 @@ export function useNoteAI({
       closeAssistant()
     } catch (requestError) {
       console.error('AI note request failed.', requestError)
-      setError(requestError instanceof Error ? requestError.message : 'AI request failed.')
+      if (isAIConnectionError(requestError)) {
+        setRequiresApiKey(true)
+      }
+      setError(getAIErrorMessage(requestError))
     } finally {
       setAiLoading(false)
     }
@@ -222,6 +234,7 @@ export function useNoteAI({
     apiKeyInput,
     setApiKeyInput,
     requiresApiKey,
+    changeApiKey,
     error,
     openAssistant,
     closeAssistant,

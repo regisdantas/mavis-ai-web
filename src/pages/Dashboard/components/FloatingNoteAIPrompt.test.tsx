@@ -10,6 +10,7 @@ const renderPrompt = (overrides: Partial<React.ComponentProps<typeof FloatingNot
       apiKeyInput=""
       setApiKeyInput={jest.fn()}
       requiresApiKey={false}
+      onChangeApiKey={jest.fn()}
       error=""
       loading={false}
       onClear={jest.fn()}
@@ -75,5 +76,14 @@ describe('FloatingNoteAIPrompt', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }))
 
     expect(onClear).toHaveBeenCalledTimes(1)
+  })
+
+  it('lets the user replace a saved API key', () => {
+    const onChangeApiKey = jest.fn()
+
+    renderPrompt({ onChangeApiKey })
+    fireEvent.click(screen.getByRole('button', { name: 'Change API key' }))
+
+    expect(onChangeApiKey).toHaveBeenCalledTimes(1)
   })
 })

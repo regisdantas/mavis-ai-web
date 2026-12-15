@@ -271,7 +271,7 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
           >
             <FiCpu />
           </ToolbarButton>
-                    <ToolbarButton
+          <ToolbarButton
             type="button"
             $tone="copy"
             title="Copy selected or visible notes"
@@ -343,6 +343,7 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
           apiKeyInput={noteAssistant.apiKeyInput}
           setApiKeyInput={noteAssistant.setApiKeyInput}
           requiresApiKey={noteAssistant.requiresApiKey}
+          onChangeApiKey={noteAssistant.changeApiKey}
           error={noteAssistant.error}
           loading={noteAssistant.aiLoading}
           onClear={noteAssistant.clearInstruction}

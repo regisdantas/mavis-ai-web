@@ -9,6 +9,8 @@ import {
 } from 'react'
 import uuid from 'react-uuid'
 import { executeAI } from '../../../services/aiService'
+import { DEFAULT_AI_MODEL, normalizeAIModel } from '../../../services/aiModels'
+import { getAIErrorMessage } from '../../../services/aiErrors'
 import { useChatSessions } from '../hooks/useChatSessions'
 import { ChatMessage, ChatSession } from '../types/chat'
 import { IEntry } from '../hooks/useEntries'
@@ -41,7 +43,7 @@ const useChatAiState = ({
   const [sessionsLoaded, setSessionsLoaded] = useState(false)
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(false)
-  const [selectedModel, setSelectedModel] = useState('gpt-6-luna')
+  const [selectedModel, setSelectedModel] = useState<string>(DEFAULT_AI_MODEL)
   const [includeHistory, setIncludeHistory] = useState(true)
 
   const getHistory = useCallback((currentMessages: ChatMessage[]) => {
@@ -135,7 +137,7 @@ const useChatAiState = ({
       setSelectedPromptIds(session.selectedPromptIds || [])
       setCurrentSessionId(sessionId)
       setMessages(session.messages)
-      setSelectedModel(session.model)
+      setSelectedModel(normalizeAIModel(session.model))
     },
     [sessions]
   )
@@ -285,7 +287,7 @@ const useChatAiState = ({
     } catch (error) {
       console.error('Mavis error:', error)
 
-      const errorMessage = error instanceof Error ? error.message : 'An unexpected error occurred.'
+      const errorMessage = getAIErrorMessage(error)
 
       setMessages((currentMessages) => [
         ...currentMessages,
@@ -389,7 +391,7 @@ Write the result in Markdown using clear sections and bullet points. Make it det
     } catch (error) {
       console.error('Mavis summary error:', error)
 
-      const errorMessage = error instanceof Error ? error.message : 'An unexpected error occurred.'
+      const errorMessage = getAIErrorMessage(error)
 
       setMessages((currentMessages) => [
         ...currentMessages,

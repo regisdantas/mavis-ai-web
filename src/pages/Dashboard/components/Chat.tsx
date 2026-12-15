@@ -11,8 +11,9 @@ import { TbMessagesOff } from 'react-icons/tb'
 import { TbPrompt } from 'react-icons/tb'
 import { ChatMessage } from '../types/chat'
 import mavis from '../../../assets/mavis.png'
+import { AVAILABLE_AI_MODELS } from '../../../services/aiModels'
 
-const modelsAvailable = ['gpt-5-mini', 'gpt-6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol']
+const modelsAvailable = AVAILABLE_AI_MODELS
 
 interface ChatProps {
   uid: string

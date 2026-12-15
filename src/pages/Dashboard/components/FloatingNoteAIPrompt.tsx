@@ -9,6 +9,7 @@ interface FloatingNoteAIPromptProps {
   apiKeyInput: string
   setApiKeyInput: (apiKey: string) => void
   requiresApiKey: boolean
+  onChangeApiKey: () => void
   error: string
   loading: boolean
   onClear: () => void
@@ -23,6 +24,7 @@ const FloatingNoteAIPrompt: React.FC<FloatingNoteAIPromptProps> = ({
   apiKeyInput,
   setApiKeyInput,
   requiresApiKey,
+  onChangeApiKey,
   error,
   loading,
   onClear,
@@ -76,6 +78,11 @@ const FloatingNoteAIPrompt: React.FC<FloatingNoteAIPromptProps> = ({
           value={apiKeyInput}
           onChange={(event) => setApiKeyInput(event.target.value)}
         />
+      )}
+      {!requiresApiKey && (
+        <ChangeApiKeyButton type="button" data-keepeditor="true" onClick={onChangeApiKey}>
+          Change API key
+        </ChangeApiKeyButton>
       )}
 
       <InstructionInput
@@ -211,6 +218,21 @@ const ErrorMessage = styled.p`
   margin: 0;
   color: var(--mavis-danger-text);
   font-size: 13px;
+`
+
+const ChangeApiKeyButton = styled.button`
+  align-self: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--mavis-brand);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+
+  &:hover {
+    text-decoration: underline;
+  }
 `
 
 const DialogActions = styled.div`

@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore'
 
 import { database } from '../../../services/firebase'
+import { normalizeAIModel } from '../../../services/aiModels'
 import { ChatSession } from '../types/chat'
 
 const getSessionsCollection = (userId: string) => {
@@ -55,7 +56,14 @@ export function useChatSessions(userId: string) {
 
     const snapshot = await getDocs(getSessionsCollection(userId))
 
-    const loadedSessions = snapshot.docs.map((document) => document.data() as ChatSession)
+    const loadedSessions = snapshot.docs.map((document) => {
+      const session = document.data() as ChatSession
+
+      return {
+        ...session,
+        model: normalizeAIModel(session.model),
+      }
+    })
 
     setSessions(sortSessions(loadedSessions))
   }, [userId])

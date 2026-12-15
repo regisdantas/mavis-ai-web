@@ -11,6 +11,7 @@ const createNoteAssistant = () => ({
   apiKeyInput: '',
   setApiKeyInput: jest.fn(),
   requiresApiKey: false,
+  changeApiKey: jest.fn(),
   error: '',
   openAssistant: jest.fn(async () => {}),
   closeAssistant: jest.fn(),

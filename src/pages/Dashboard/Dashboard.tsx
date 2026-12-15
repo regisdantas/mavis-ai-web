@@ -156,7 +156,7 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
   const [chatMinimized, setChatMinimized] = React.useState(false)
   const [chatSessionsExpanded, setChatSessionsExpanded] = React.useState(false)
   const [activeMobileView, setActiveMobileView] = React.useState<'notes' | 'chat'>('notes')
-  const [notesLocked, setNotesLocked] = React.useState(true)
+  const [notesLocked, setNotesLocked] = React.useState(false)
 
   const toggleNotesLock = () => {
     if (!notesLocked) {

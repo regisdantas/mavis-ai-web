@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react'
 import styled from 'styled-components'
-import { FiLogOut, FiMoon, FiSun } from 'react-icons/fi'
+import { FiKey, FiLogOut, FiMoon, FiSun } from 'react-icons/fi'
 import logo from '../assets/logo.png'
 import { UserAuth } from '../context/AuthContext'
 import { useTheme } from '../context/ThemeContext'
+import OpenAIKeySettingsDialog from './OpenAIKeySettingsDialog'
 interface HeaderProps {
   expanded: boolean
 }
@@ -12,6 +13,7 @@ const Header: React.FC<HeaderProps> = ({ expanded }) => {
   const { user, logOut } = UserAuth()
   const { darkMode, toggleTheme } = useTheme()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [apiKeySettingsOpen, setApiKeySettingsOpen] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -32,6 +34,7 @@ const Header: React.FC<HeaderProps> = ({ expanded }) => {
     try {
       await logOut()
       setMenuOpen(false)
+      setApiKeySettingsOpen(false)
     } catch (error) {
       console.error('Error logging out:', error)
     }
@@ -40,6 +43,11 @@ const Header: React.FC<HeaderProps> = ({ expanded }) => {
   const handleThemeToggle = () => {
     toggleTheme()
     setMenuOpen(false)
+  }
+
+  const openApiKeySettings = () => {
+    setMenuOpen(false)
+    setApiKeySettingsOpen(true)
   }
 
   const userInitial = user?.displayName?.charAt(0).toUpperCase() || 'U'
@@ -90,7 +98,7 @@ const Header: React.FC<HeaderProps> = ({ expanded }) => {
                 {user.email && <AccountEmail title={user.email}>{user.email}</AccountEmail>}
               </AccountInfo>
               <MenuDivider role="separator" />
-              <ThemeMenuButton
+              <AccountMenuButton
                 type="button"
                 role="menuitem"
                 aria-label={darkMode ? 'Switch to light mode' : 'Switch to dark mode'}
@@ -99,7 +107,11 @@ const Header: React.FC<HeaderProps> = ({ expanded }) => {
               >
                 {darkMode ? <FiSun aria-hidden="true" /> : <FiMoon aria-hidden="true" />}
                 <span>{darkMode ? 'Light mode' : 'Dark mode'}</span>
-              </ThemeMenuButton>
+              </AccountMenuButton>
+              <AccountMenuButton type="button" role="menuitem" onClick={openApiKeySettings}>
+                <FiKey aria-hidden="true" />
+                <span>OpenAI API key</span>
+              </AccountMenuButton>
               <MenuDivider role="separator" />
               <LogoutButton type="button" role="menuitem" onClick={handleLogout}>
                 <FiLogOut aria-hidden="true" />
@@ -108,6 +120,9 @@ const Header: React.FC<HeaderProps> = ({ expanded }) => {
             </DropdownMenu>
           )}
         </UserMenuContainer>
+      )}
+      {user && apiKeySettingsOpen && (
+        <OpenAIKeySettingsDialog uid={user.uid} onClose={() => setApiKeySettingsOpen(false)} />
       )}
     </HeaderContainer>
   )
@@ -287,7 +302,7 @@ const LogoutButton = styled.button`
   }
 `
 
-const ThemeMenuButton = styled.button`
+const AccountMenuButton = styled.button`
   display: flex;
   width: 100%;
   min-height: 40px;

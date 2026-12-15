@@ -41,11 +41,19 @@ const HookHarness: React.FC<HookHarnessProps> = ({ value, onContentChange, editi
       </button>
       {assistant.assistantOpen && (
         <>
+          {assistant.requiresApiKey && (
+            <input
+              aria-label="OpenAI API key"
+              value={assistant.apiKeyInput}
+              onChange={(event) => assistant.setApiKeyInput(event.target.value)}
+            />
+          )}
           <input
             aria-label="AI instruction"
             value={assistant.instruction}
             onChange={(event) => assistant.setInstruction(event.target.value)}
           />
+          {assistant.error && <div role="alert">{assistant.error}</div>}
           <button type="button" onClick={() => void assistant.submitInstruction()}>
             Send instruction
           </button>
@@ -118,5 +126,22 @@ describe('useNoteAI', () => {
     await waitFor(() => {
       expect(onContentChange).toHaveBeenCalledWith('note-1', 'Selected note\n\nREPLACED')
     })
+  })
+
+  it('asks for a replacement key after an API connection error', async () => {
+    const connectionError = new Error('Connection error.')
+    connectionError.name = 'APIConnectionError'
+    mockExecuteAI.mockRejectedValueOnce(connectionError)
+
+    render(<HookHarness value="Note text" onContentChange={jest.fn()} />)
+
+    fireEvent.click(screen.getByText('Open AI assistant'))
+    fireEvent.change(screen.getByLabelText('AI instruction'), {
+      target: { value: 'Summarize' },
+    })
+    fireEvent.click(screen.getByText('Send instruction'))
+
+    expect(await screen.findByLabelText('OpenAI API key')).toBeTruthy()
+    expect(screen.getByRole('alert').textContent).toContain('saved API key')
   })
 })
