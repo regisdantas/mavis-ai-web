@@ -10,23 +10,37 @@ import rehypeKatex from 'rehype-katex'
 import remarkToc from 'remark-toc'
 import remarkBreaks from 'remark-breaks'
 import stringWidth from 'string-width'
+import { getSourceOffsetFromClick, rehypeAddSourceOffsets } from './markdownSourcePosition'
+import { rehypeSearchHighlight } from './searchHighlight'
+import { SearchMatch } from '../SearchHighlight'
 
 interface ButtonCommandProps {
   label: string
   expression: string
   onExecute: (expression: string) => void
+  disabled: boolean
 }
 
-const ButtonCommand: React.FC<ButtonCommandProps> = ({ label, expression, onExecute }) => (
-  <button className="markdownButton" onClick={() => onExecute(expression)}>
+const ButtonCommand: React.FC<ButtonCommandProps> = ({
+  label,
+  expression,
+  onExecute,
+  disabled,
+}) => (
+  <button className="markdownButton" disabled={disabled} onClick={() => onExecute(expression)}>
     {label}
   </button>
 )
 
 interface CardContentProps {
+  darkMode: boolean
   value: string
-  locked: boolean
+  searchContent: string
+  fuzzySearchEnabled: boolean
+  readOnly: boolean
   editing: boolean
+  onEditorFocus: (textarea: HTMLTextAreaElement) => void
+  onEditorBlur: (textarea: HTMLTextAreaElement) => void
   textareaRef: React.RefObject<HTMLTextAreaElement>
   markdownRef: React.RefObject<HTMLDivElement>
 
@@ -34,16 +48,21 @@ interface CardContentProps {
   setEditing: (value: boolean) => void
 
   onSave: () => void
-  onMarkdownClick: (clickedText: string) => void
+  onMarkdownClick: (clickedText: string, sourceOffset: number | null) => void
 
   processMarkdown: (text: string) => string
   onExecuteExpression: (expression: string) => void
 }
 
 const CardContent: React.FC<CardContentProps> = ({
+  darkMode,
   value,
-  locked,
+  searchContent,
+  fuzzySearchEnabled,
+  readOnly,
   editing,
+  onEditorFocus,
+  onEditorBlur,
   textareaRef,
   markdownRef,
   setValue,
@@ -56,7 +75,9 @@ const CardContent: React.FC<CardContentProps> = ({
   if (editing) {
     return (
       <Editor
+        $darkMode={darkMode}
         ref={textareaRef}
+        readOnly={readOnly}
         placeholder={`* ❓ What do you have for today?
 
 <markdown editor>`}
@@ -66,6 +87,7 @@ const CardContent: React.FC<CardContentProps> = ({
           const el = e.currentTarget
           el.style.height = 'auto'
           el.style.height = `${el.scrollHeight}px`
+          onEditorFocus(el)
         }}
         onChange={(e) => {
           const el = e.currentTarget
@@ -77,9 +99,11 @@ const CardContent: React.FC<CardContentProps> = ({
           const related = e.relatedTarget as HTMLElement | null
 
           if (related?.dataset?.keepeditor === 'true') {
+            onSave()
             return
           }
 
+          onEditorBlur(e.currentTarget)
           onSave()
           setEditing(false)
         }}
@@ -87,22 +111,40 @@ const CardContent: React.FC<CardContentProps> = ({
     )
   }
 
+  const renderedMarkdown = processMarkdown(value || '* ❓ What do you have for today?')
+
   return (
     <MarkdownContainer
+      $darkMode={darkMode}
       ref={markdownRef}
-      onClick={(e) => {
-        if (locked) {
+      onClick={(event) => {
+        if (readOnly) {
           return
         }
 
-        const target = e.target as HTMLElement
+        const target = event.target as HTMLElement
+        if (target.closest('button')) {
+          return
+        }
 
-        onMarkdownClick(target.innerText || target.textContent || '')
+        const sourceOffset =
+          renderedMarkdown === value
+            ? getSourceOffsetFromClick(event.currentTarget, event.clientX, event.clientY)
+            : null
+
+        onMarkdownClick(target.innerText || target.textContent || '', sourceOffset)
       }}
     >
       <ReactMarkdown
-        rehypePlugins={[rehypeRaw]}
+        rehypePlugins={[
+          rehypeRaw,
+          [rehypeSearchHighlight, searchContent, fuzzySearchEnabled],
+          rehypeAddSourceOffsets,
+        ]}
         components={{
+          mark({ node: _node, children }) {
+            return <SearchMatch>{children}</SearchMatch>
+          },
           button(props) {
             const expression = decodeURIComponent(
               String((props.node as any)?.properties?.dataExpression ?? '')
@@ -113,7 +155,22 @@ const CardContent: React.FC<CardContentProps> = ({
                 label={String(props.children)}
                 expression={expression}
                 onExecute={onExecuteExpression}
+                disabled={readOnly}
               />
+            )
+          },
+          table({ node: _node, children, ...props }) {
+            return (
+              <MarkdownScrollWrapper>
+                <table {...props}>{children}</table>
+              </MarkdownScrollWrapper>
+            )
+          },
+          img({ node: _node, ...props }) {
+            return (
+              <MarkdownInlineScrollWrapper>
+                <img {...props} alt={props.alt || ''} />
+              </MarkdownInlineScrollWrapper>
             )
           },
         }}
@@ -133,7 +190,7 @@ const CardContent: React.FC<CardContentProps> = ({
           remarkFrontmatter,
         ]}
       >
-        {processMarkdown(value || '* ❓ What do you have for today?')}
+        {renderedMarkdown}
       </ReactMarkdown>
     </MarkdownContainer>
   )
@@ -141,30 +198,45 @@ const CardContent: React.FC<CardContentProps> = ({
 
 export default CardContent
 
-const MarkdownContainer = styled.div`
+const MarkdownContainer = styled.div<{ $darkMode: boolean }>`
+  && {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    margin-left: 0;
+    overflow-x: hidden;
+  }
+
   padding: 20px;
   margin: 0;
-  color: #000;
+  color: ${({ $darkMode }) => ($darkMode ? '#fff' : '#000')};
   font: 13px 'Myriad Pro', 'Lucida Grande', Lucida, Verdana, sans-serif;
 
   a:link {
-    color: #00f;
+    color: var(--mavis-markdown-link);
     text-decoration: none;
   }
 
   a:visited {
-    color: #00a;
+    color: var(--mavis-markdown-visited);
     text-decoration: none;
   }
 
   a:hover {
-    color: #f60;
+    color: var(--mavis-markdown-hover);
     text-decoration: underline;
   }
 
   a:active {
-    color: #f60;
+    color: var(--mavis-markdown-hover);
     text-decoration: underline;
+  }
+
+  blockquote {
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   * html code {
@@ -179,26 +251,32 @@ const MarkdownContainer = styled.div`
   code {
     font-size: 14px;
     font-family: monaco, courier, consolas, monospace;
-    color: green;
+    color: var(--mavis-code-text);
     font-style: italic;
   }
 
   pre {
     margin-top: 5px;
     margin-bottom: 10px;
-    border: 1px solid #c7cfd5;
-    background: #f1f5f9;
+    border: 1px solid var(--mavis-border);
+    background: var(--mavis-code-block);
     margin: 20px 0;
     padding: 8px;
     text-align: left;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: hidden;
     white-space: pre-wrap;
     word-break: break-word;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
 
   hr {
-    color: #919699;
     width: 100%;
+    border: 0;
+    border-top: 1px dashed var(--mavis-border-strong);
+    margin-top: 6px;
+    margin-bottom: 10px;
   }
 
   h1,
@@ -214,7 +292,7 @@ const MarkdownContainer = styled.div`
   h1 {
     margin-top: 1em;
     margin-bottom: 1em;
-    color: #000;
+    color: inherit;
     font-size: 22px;
   }
 
@@ -222,7 +300,7 @@ const MarkdownContainer = styled.div`
     margin-top: 1em;
     margin-bottom: 1em;
     font-size: 18px;
-    color: #000;
+    color: inherit;
     padding-bottom: 2px;
   }
 
@@ -230,14 +308,14 @@ const MarkdownContainer = styled.div`
     margin-top: 1em;
     margin-bottom: 1em;
     font-size: 13px;
-    color: #000;
+    color: inherit;
   }
 
   h4 {
     margin-top: 1em;
     margin-bottom: 1em;
     font-size: 11px;
-    color: #000;
+    color: inherit;
   }
 
   h5 {
@@ -245,7 +323,7 @@ const MarkdownContainer = styled.div`
     margin-bottom: 1em;
     padding: 0;
     font-size: 11px;
-    color: #000;
+    color: inherit;
   }
 
   h6 {
@@ -253,7 +331,7 @@ const MarkdownContainer = styled.div`
     margin-bottom: 1em;
     padding: 0;
     font-size: 11px;
-    color: #000;
+    color: inherit;
   }
 
   p {
@@ -303,29 +381,34 @@ const MarkdownContainer = styled.div`
   }
 
   table {
-    display: inline-table;
-    width: auto;
+    width: 100%;
+    min-width: 100%;
+    table-layout: auto;
 
-    border-top: 1px solid #919699;
-    border-left: 1px solid #919699;
+    border-top: 1px solid var(--mavis-border-strong);
+    border-left: 1px solid var(--mavis-border-strong);
     border-spacing: 0;
 
     margin: 0;
     margin-bottom: 20px;
-    margin-right: 10px;
+  }
 
-    @media (max-width: 1260px) {
-      width: 100%;
-    }
+  table th,
+  table td {
+    width: fit-content;
+    min-width: 8rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   table th {
     padding: 4px 8px;
-    background: #e2e2e2;
+    background: var(--mavis-table-header);
+    color: var(--mavis-text);
     font-size: 12px;
 
-    border-bottom: 1px solid #919699;
-    border-right: 1px solid #919699;
+    border-bottom: 1px solid var(--mavis-border-strong);
+    border-right: 1px solid var(--mavis-border-strong);
 
     @media (max-width: 1260px) {
       font-size: 10px;
@@ -345,13 +428,8 @@ const MarkdownContainer = styled.div`
     font-size: 12px;
     vertical-align: top;
 
-    border-bottom: 1px solid #919699;
-    border-right: 1px solid #919699;
-
-    @media (max-width: 1260px) {
-      white-space: pre-wrap;
-      overflow-wrap: break-word;
-    }
+    border-bottom: 1px solid var(--mavis-border-strong);
+    border-right: 1px solid var(--mavis-border-strong);
   }
 
   table td p {
@@ -380,11 +458,11 @@ const MarkdownContainer = styled.div`
     min-width: 40px;
     width: fit-content;
 
-    border: 1px solid #919699;
+    border: 1px solid var(--mavis-border-strong);
     border-radius: 3px;
 
-    background: #e2e2e2;
-    color: #000;
+    background: var(--mavis-surface-hover);
+    color: var(--mavis-text);
 
     font-size: 12px;
     cursor: pointer;
@@ -394,11 +472,30 @@ const MarkdownContainer = styled.div`
   }
 
   input[type='checkbox'] {
-    display: inline-block;
-    vertical-align: start;
-    margin: 0 6px 0 0;
+    appearance: none;
     width: 14px;
     height: 14px;
+    border: 1px solid var(--mavis-border-strong);
+    border-radius: 2px;
+    position: relative;
+    cursor: pointer;
+  }
+
+  input[type='checkbox']:checked {
+    background-color: var(--mavis-success);
+    border: 1px solid var(--mavis-border-strong);
+  }
+
+  input[type='checkbox']:checked::after {
+    content: '✓';
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    color: white;
+    font-size: 10px;
+    font-weight: bold;
+    line-height: 1;
   }
 
   select {
@@ -413,19 +510,59 @@ const MarkdownContainer = styled.div`
     width: fit-content;
     height: 30px;
 
-    color: gray !important;
+    color: var(--mavis-muted) !important;
   }
 
   textarea {
     width: 100%;
   }
 
-  img {
-    max-width: 45vw;
+  .katex-display {
+    width: 100%;
+    max-width: 100%;
+    margin-left: 0;
+    overflow-x: auto;
+    overflow-y: hidden;
   }
 `
 
-const Editor = styled.textarea`
+const MarkdownScrollWrapper = styled.div`
+  && {
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+  }
+
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mavis-scrollbar) transparent;
+
+  &::-webkit-scrollbar {
+    height: 8px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--mavis-scrollbar);
+    border-radius: 6px;
+  }
+`
+
+const MarkdownInlineScrollWrapper = styled.span`
+  display: inline-block;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  vertical-align: bottom;
+
+  img {
+    display: block;
+    max-width: none;
+  }
+`
+
+const Editor = styled.textarea<{ $darkMode: boolean }>`
   touch-action: manipulation;
   -webkit-text-size-adjust: 100%;
 
@@ -441,6 +578,11 @@ const Editor = styled.textarea`
 
   border: none;
   background: transparent;
+  color: ${({ $darkMode }) => ($darkMode ? '#fff' : '#000')};
+
+  &::placeholder {
+    color: var(--mavis-muted);
+  }
 
   &:focus {
     border: none;

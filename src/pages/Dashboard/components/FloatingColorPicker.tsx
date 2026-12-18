@@ -1,18 +1,27 @@
 import React from 'react'
-import { createPortal } from 'react-dom'
 import styled from 'styled-components'
 
 interface FloatingColorPickerProps {
   colors: string[]
   onColorClicked: (color: string) => void
+  dropdownRef: React.RefObject<HTMLDivElement>
 }
 
-const FloatingColorPicker: React.FC<FloatingColorPickerProps> = ({ colors, onColorClicked }) => {
-  return createPortal(
-    <ColorDropdown onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+const FloatingColorPicker: React.FC<FloatingColorPickerProps> = ({
+  colors,
+  onColorClicked,
+  dropdownRef,
+}) => {
+  return (
+    <ColorDropdown
+      ref={dropdownRef}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+    >
       {colors.map((color) => (
         <ColorOption
           key={color}
+          type="button"
           onMouseDown={(e) => {
             e.preventDefault()
             e.stopPropagation()
@@ -23,26 +32,27 @@ const FloatingColorPicker: React.FC<FloatingColorPickerProps> = ({ colors, onCol
           <ColorLabel>{color}</ColorLabel>
         </ColorOption>
       ))}
-    </ColorDropdown>,
-    document.body
+    </ColorDropdown>
   )
 }
 
 export default FloatingColorPicker
 
 const ColorDropdown = styled.div`
-  position: absolute;
+  && {
+    width: max-content;
+    margin: 0;
+  }
 
-  top: 120px;
-  right: 50%;
-
+  position: relative;
   min-width: 160px;
 
   display: flex;
   flex-direction: column;
   gap: 2px;
 
-  background: white;
+  background: var(--mavis-surface);
+  border: 1px solid var(--mavis-brand-border);
 
   border-radius: 14px;
 
@@ -64,7 +74,7 @@ const ColorOption = styled.button`
   border: none;
   border-radius: 10px;
 
-  background: #f5f6f8;
+  background: var(--mavis-surface-subtle);
 
   padding: 8px 10px;
 
@@ -73,11 +83,16 @@ const ColorOption = styled.button`
   transition: 0.2s;
 
   &:hover {
-    background: #eceff3;
+    background: var(--mavis-surface-hover);
   }
 `
 
 const ColorCircle = styled.div<{ color: string }>`
+  && {
+    width: 14px;
+    margin: 0;
+  }
+
   width: 14px;
   height: 14px;
 
@@ -85,7 +100,7 @@ const ColorCircle = styled.div<{ color: string }>`
 
   background: ${({ color }) => color};
 
-  border: 1px solid rgba(0, 0, 0, 0.15);
+  border: 1px solid var(--mavis-border);
 
   flex-shrink: 0;
 `
@@ -94,5 +109,5 @@ const ColorLabel = styled.span`
   font-size: 12px;
   font-weight: 600;
 
-  color: #444;
+  color: var(--mavis-text-secondary);
 `

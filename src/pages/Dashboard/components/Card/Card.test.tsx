@@ -1,0 +1,481 @@
+import React from 'react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { Card } from './Card'
+import { TemplateOption } from '../../utils/cardUtils'
+
+jest.mock('react-markdown', () => {
+  const ReactRuntime = jest.requireActual('react')
+
+  return {
+    __esModule: true,
+    default: ({
+      children,
+      components,
+    }: {
+      children: React.ReactNode
+      components?: {
+        table?: (props: { node: unknown; children: React.ReactNode }) => React.ReactNode
+      }
+    }) => {
+      if (children !== 'Markdown table fixture' || !components?.table) {
+        return children
+      }
+
+      const headerCells = ['First', 'Second', 'Third', 'Fourth'].map((label) =>
+        ReactRuntime.createElement('th', { key: label }, label)
+      )
+
+      return components.table({
+        node: null,
+        children: ReactRuntime.createElement(
+          'tbody',
+          null,
+          ReactRuntime.createElement('tr', null, ...headerCells)
+        ),
+      })
+    },
+  }
+})
+jest.mock('emoji-picker-react', () => {
+  const ReactRuntime = jest.requireActual('react')
+
+  return {
+    __esModule: true,
+    default: ({ onEmojiClick }: { onEmojiClick: (emojiData: { emoji: string }) => void }) =>
+      ReactRuntime.createElement(
+        'button',
+        {
+          type: 'button',
+          'aria-label': 'Select brain emoji',
+          onClick: () => onEmojiClick({ emoji: '🧠' }),
+        },
+        '🧠'
+      ),
+  }
+})
+jest.mock('rehype-raw', () => ({ __esModule: true, default: jest.fn() }))
+jest.mock('remark-gfm', () => ({ __esModule: true, default: jest.fn() }))
+jest.mock('remark-frontmatter', () => ({ __esModule: true, default: jest.fn() }))
+jest.mock('remark-emoji', () => ({ __esModule: true, default: jest.fn() }))
+jest.mock('remark-math', () => ({ __esModule: true, default: jest.fn() }))
+jest.mock('rehype-katex', () => ({ __esModule: true, default: jest.fn() }))
+jest.mock('remark-toc', () => ({ __esModule: true, default: jest.fn() }))
+jest.mock('remark-breaks', () => ({ __esModule: true, default: jest.fn() }))
+
+jest.mock('../../../../context/AuthContext', () => ({
+  UserAuth: () => ({ user: null }),
+}))
+
+jest.mock('../../hooks/useLocationData', () => ({
+  useLocationData: () => ({
+    temperature: 20,
+    weather: 'Sunny',
+    location: { city: 'London', country: 'UK' },
+  }),
+}))
+
+jest.mock('../../hooks/useTextareaCaret', () => ({
+  useTextareaCaret: () => ({
+    setCursorPosition: jest.fn(),
+    findBestCursorPosition: () => 0,
+  }),
+}))
+
+jest.mock('../../hooks/useNoteTags', () => ({
+  useNoteTags: ({
+    tags,
+    onTagsChange,
+  }: {
+    tags: string[]
+    onTagsChange: (tags: string[]) => void
+  }) => ({
+    showTagPicker: false,
+    creatingTag: false,
+    newTagName: '',
+    setShowTagPicker: jest.fn(),
+    setCreatingTag: jest.fn(),
+    setNewTagName: jest.fn(),
+    hasTag: (tag: string) => tags.includes(tag),
+    toggleTag: (tag: string) => onTagsChange([...tags, tag]),
+    createTag: jest.fn(),
+  }),
+}))
+
+jest.mock('../../hooks/useCardClickOutside', () => ({
+  useCardClickOutside: jest.fn(),
+}))
+
+const renderCard = (
+  notesLocked: boolean,
+  onChangeContent = jest.fn(async () => {}),
+  noteText = 'Original text',
+  searchContent = '',
+  fuzzySearchEnabled = false,
+  templateOptions: TemplateOption[] = [],
+  onChangeEmoji = jest.fn(async (_id: string, _emoji: string) => {}),
+  onDuplicateNote = jest.fn(async (_id: string) => {}),
+  onArchiveNote = jest.fn(async (_id: string) => {}),
+  onDeleteNote = jest.fn(async (_id: string) => {})
+) => {
+  const content = JSON.stringify({
+    title: 'Test note',
+    text: noteText,
+    tags: [],
+    color: '#fff',
+    locked: true,
+  })
+
+  const result = render(
+    <Card
+      id="note-1"
+      number={1}
+      date="2026-11-25"
+      content={content}
+      emoji=""
+      searchContent={searchContent}
+      fuzzySearchEnabled={fuzzySearchEnabled}
+      notesLocked={notesLocked}
+      onChangeContent={onChangeContent}
+      onChangeEmoji={onChangeEmoji}
+      onChangeDate={jest.fn()}
+      onDuplicateNote={onDuplicateNote}
+      onArchiveNote={onArchiveNote}
+      onDeleteNote={onDeleteNote}
+      tags={[]}
+      selected={false}
+      onToggleSelection={jest.fn()}
+      templateOptions={templateOptions}
+      onEditorFocus={jest.fn()}
+      onEditorBlur={jest.fn()}
+    />
+  )
+
+  return { ...result, onChangeContent }
+}
+
+describe('Card global edit lock and draft autosave', () => {
+  it('uses content-sized columns inside a scrollable table wrapper', () => {
+    renderCard(true, undefined, 'Markdown table fixture')
+
+    const table = screen.getByRole('table')
+    const scrollWrapper = table.parentElement as HTMLElement
+    const headerCell = table.querySelector('th') as HTMLElement
+
+    expect(window.getComputedStyle(scrollWrapper).overflowX).toBe('auto')
+    expect(window.getComputedStyle(table).tableLayout).toBe('auto')
+    expect(window.getComputedStyle(headerCell).minWidth).toBe('8rem')
+    expect(window.getComputedStyle(headerCell).overflowWrap).toBe('anywhere')
+  })
+
+  it('prevents horizontal scrolling in Markdown quotes and code blocks', () => {
+    renderCard(true)
+    const markdownContainer = screen.getByText('Original text')
+    const quote = document.createElement('blockquote')
+    const codeBlock = document.createElement('pre')
+
+    markdownContainer.append(quote, codeBlock)
+
+    expect(window.getComputedStyle(quote).overflowX).toBe('hidden')
+    expect(window.getComputedStyle(quote).overflowWrap).toBe('anywhere')
+    expect(window.getComputedStyle(codeBlock).overflowX).toBe('hidden')
+    expect(window.getComputedStyle(codeBlock).whiteSpace).toBe('pre-wrap')
+    expect(window.getComputedStyle(codeBlock).overflowWrap).toBe('anywhere')
+  })
+
+  it('keeps the note header sticky while scrolling its content', () => {
+    const { container } = renderCard(true)
+    const header = container.querySelector('header')
+
+    expect(header).not.toBeNull()
+    expect(window.getComputedStyle(header as HTMLElement).position).toBe('sticky')
+    expect(window.getComputedStyle(header as HTMLElement).top).toBe('0px')
+  })
+
+  it('offers duplicate, archive, and delete actions in the options menu', () => {
+    const onDuplicateNote = jest.fn(async (_id: string) => {})
+    const onArchiveNote = jest.fn(async (_id: string) => {})
+    const onDeleteNote = jest.fn(async (_id: string) => {})
+    renderCard(
+      false,
+      undefined,
+      'Original text',
+      '',
+      false,
+      [],
+      undefined,
+      onDuplicateNote,
+      onArchiveNote,
+      onDeleteNote
+    )
+
+    expect(screen.queryByTitle('AI assistant')).toBeNull()
+    expect(screen.queryByTitle('Undo last change')).toBeNull()
+    expect(screen.queryByTitle('Archive note')).toBeNull()
+    expect(screen.queryByTitle('Move to trash')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+
+    expect(screen.getByRole('menu', { name: 'Options' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Color' })).toBeTruthy()
+    const templateButton = screen.getByRole('menuitem', { name: 'Template' }) as HTMLButtonElement
+    expect(templateButton.disabled).toBe(true)
+    expect(window.getComputedStyle(templateButton).color).toBe('rgb(156, 163, 175)')
+    expect(screen.getByRole('menuitem', { name: 'Duplicate' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Archive' })).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate' }))
+    expect(onDuplicateNote).toHaveBeenCalledWith('note-1')
+    expect(screen.queryByRole('menu', { name: 'Options' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Archive' }))
+    expect(onArchiveNote).toHaveBeenCalledWith('note-1')
+    expect(screen.queryByRole('menu', { name: 'Options' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    expect(onDeleteNote).toHaveBeenCalledWith('note-1')
+  })
+
+  it('places the favorite toggle immediately before note options', () => {
+    renderCard(false)
+
+    const favoriteButton = screen.getByTitle('Add favorite')
+    const optionsButton = screen.getByRole('button', { name: 'Options' })
+
+    expect(favoriteButton.parentElement).toBe(optionsButton.parentElement?.parentElement)
+    expect(
+      favoriteButton.compareDocumentPosition(optionsButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+  })
+
+  it('opens the emoji picker and saves a selected note emoji', async () => {
+    const onChangeEmoji = jest.fn(async (_id: string, _emoji: string) => {})
+    renderCard(false, undefined, 'Original text', '', false, [], onChangeEmoji)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Choose note emoji' }))
+    const emojiPicker = document.body.querySelector('[role="dialog"][aria-label="Emoji picker"]')
+    expect(emojiPicker).not.toBeNull()
+    expect(emojiPicker?.querySelector('input[aria-label="Search emojis"]')).not.toBeNull()
+    const selectEmojiButton = emojiPicker?.querySelector<HTMLButtonElement>(
+      'button[aria-label="Select brain emoji"]'
+    )
+
+    if (!selectEmojiButton) {
+      throw new Error('Emoji option was not rendered.')
+    }
+
+    fireEvent.click(selectEmojiButton)
+
+    await waitFor(() => {
+      expect(onChangeEmoji).toHaveBeenCalledWith('note-1', '🧠')
+    })
+  })
+
+  it('applies the template emoji to the note', () => {
+    const onChangeEmoji = jest.fn(async (_id: string, _emoji: string) => {})
+    renderCard(
+      false,
+      undefined,
+      'Original text',
+      '',
+      false,
+      [{ title: 'Brainstorm', text: 'Template text', emoji: '🧠' }],
+      onChangeEmoji
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Template' }))
+    fireEvent.mouseDown(screen.getByText('Brainstorm'))
+
+    expect(onChangeEmoji).toHaveBeenCalledWith('note-1', '🧠')
+  })
+
+  it.each(['Color', 'Template'])(
+    'raises the note above its siblings while the %s picker is open',
+    (pickerName) => {
+      const templateOptions =
+        pickerName === 'Template' ? [{ title: 'Example', text: 'Template text' }] : []
+      const { container } = renderCard(
+        false,
+        undefined,
+        'Original text',
+        '',
+        false,
+        templateOptions
+      )
+
+      fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+      fireEvent.click(screen.getByRole('menuitem', { name: pickerName }))
+
+      const cardContainer = container.querySelector('.ContentContainer')
+        ?.parentElement as HTMLElement
+
+      expect(window.getComputedStyle(cardContainer).position).toBe('relative')
+      expect(window.getComputedStyle(cardContainer).zIndex).toBe('10')
+    }
+  )
+
+  it('allows expanding and collapsing while notes are locked', () => {
+    const content = JSON.stringify({
+      title: 'Test note',
+      text: 'Original text',
+      tags: [],
+      color: '#fff',
+      collapsed: false,
+    })
+    const onChangeContent = jest.fn(async (_id: string, _content: string) => {})
+    const props = {
+      id: 'note-1',
+      number: 1,
+      date: '2026-11-25',
+      content,
+      searchContent: '',
+      fuzzySearchEnabled: false,
+      notesLocked: true,
+      onChangeContent,
+      onDuplicateNote: jest.fn(async () => {}),
+      onArchiveNote: jest.fn(async () => {}),
+      onDeleteNote: jest.fn(async () => {}),
+      emoji: '',
+      onChangeEmoji: jest.fn(async () => {}),
+      onChangeDate: jest.fn(),
+      tags: [],
+      selected: false,
+      onToggleSelection: jest.fn(),
+      templateOptions: [],
+      onEditorFocus: jest.fn(),
+      onEditorBlur: jest.fn(),
+    }
+    const { rerender } = render(<Card {...props} />)
+
+    fireEvent.click(screen.getByTitle('Collapse note'))
+
+    expect(onChangeContent).toHaveBeenLastCalledWith(
+      'note-1',
+      expect.stringContaining('"collapsed":true')
+    )
+
+    rerender(
+      <Card
+        {...props}
+        content={JSON.stringify({
+          ...JSON.parse(content),
+          collapsed: true,
+        })}
+      />
+    )
+
+    fireEvent.click(screen.getByTitle('Expand note'))
+
+    expect(onChangeContent).toHaveBeenLastCalledWith(
+      'note-1',
+      expect.stringContaining('"collapsed":false')
+    )
+  })
+
+  it('uses the dashboard lock instead of legacy per-note lock metadata', () => {
+    const { container, rerender } = renderCard(false)
+
+    fireEvent.click(screen.getByText('Original text'))
+    expect(container.querySelector('textarea')).not.toBeNull()
+
+    rerender(
+      <Card
+        id="note-1"
+        number={1}
+        date="2026-11-25"
+        content={JSON.stringify({
+          title: 'Test note',
+          text: 'Original text',
+          tags: [],
+          color: '#fff',
+          locked: true,
+        })}
+        searchContent=""
+        fuzzySearchEnabled={false}
+        notesLocked
+        onChangeContent={jest.fn(async () => {})}
+        onDuplicateNote={jest.fn(async () => {})}
+        onArchiveNote={jest.fn(async () => {})}
+        onDeleteNote={jest.fn(async () => {})}
+        emoji=""
+        onChangeEmoji={jest.fn(async () => {})}
+        onChangeDate={jest.fn()}
+        tags={[]}
+        selected={false}
+        onToggleSelection={jest.fn()}
+        templateOptions={[]}
+        onEditorFocus={jest.fn()}
+        onEditorBlur={jest.fn()}
+      />
+    )
+
+    expect(screen.queryByTitle('Lock note')).toBeNull()
+    expect(screen.queryByTitle('Unlock note')).toBeNull()
+  })
+
+  it('saves edited text when the page becomes hidden', async () => {
+    const originalVisibilityState = document.visibilityState
+    const onChangeContent = jest.fn(async () => {})
+    const { container } = renderCard(false, onChangeContent)
+
+    try {
+      fireEvent.click(screen.getByText('Original text'))
+      const editor = container.querySelector('textarea')
+
+      expect(editor).not.toBeNull()
+      fireEvent.change(editor as HTMLTextAreaElement, { target: { value: 'Saved draft' } })
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: 'hidden',
+      })
+      fireEvent(document, new Event('visibilitychange'))
+
+      await waitFor(() => {
+        expect(onChangeContent).toHaveBeenCalledWith(
+          'note-1',
+          expect.stringContaining('"text":"Saved draft"')
+        )
+      })
+    } finally {
+      Object.defineProperty(document, 'visibilityState', {
+        configurable: true,
+        value: originalVisibilityState,
+      })
+    }
+  })
+
+  it('preserves the editing caret when autosave expands a macro', async () => {
+    jest.useFakeTimers()
+
+    try {
+      const { container } = renderCard(
+        false,
+        jest.fn(async () => {}),
+        'start /date finish'
+      )
+
+      fireEvent.click(screen.getByText('start /date finish'))
+      const editor = container.querySelector('textarea') as HTMLTextAreaElement
+      editor.setSelectionRange(2, 2)
+
+      await act(async () => {
+        jest.advanceTimersByTime(500)
+      })
+
+      expect(editor.value).not.toContain('/date')
+      expect(editor.selectionStart).toBe(2)
+      expect(editor.selectionEnd).toBe(2)
+    } finally {
+      jest.useRealTimers()
+    }
+  })
+
+  it('highlights matching text in note titles case-insensitively', () => {
+    const { container } = renderCard(true, undefined, 'Original text', 'test')
+    const highlightedTitle = container.querySelector('header mark')
+
+    expect(highlightedTitle?.textContent).toBe('Test')
+  })
+})

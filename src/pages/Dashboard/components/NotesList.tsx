@@ -7,37 +7,48 @@ import { TemplateOption } from '../utils/cardUtils'
 
 interface NotesListProps {
   entries: IEntry[]
+  searchContent: string
+  fuzzySearchEnabled: boolean
   pickerTags: string[]
-  cardRefs: React.MutableRefObject<Record<string, HTMLDivElement | null>>
   onHoverCard: (id: string | null) => void
-  onDeleteEntry: (id: string, permanent?: boolean) => Promise<void>
   onChangeEntry: (id: string, content: string) => Promise<void>
+  onChangeEmoji: (id: string, emoji: string) => Promise<void>
+  onDuplicateNote: (id: string) => Promise<void>
+  onArchiveNote: (id: string) => Promise<void>
+  onDeleteNote: (id: string) => Promise<void>
   updateEntryDate: (id: string, date: string) => Promise<void>
   selectedNoteIds: string[]
   onToggleSelection: (id: string) => void
   templateOptions: TemplateOption[]
+  notesLocked: boolean
+  onEditorFocus: (id: string, textarea: HTMLTextAreaElement) => void
+  onEditorBlur: (id: string, textarea: HTMLTextAreaElement) => void
 }
 
 export const NotesList: React.FC<NotesListProps> = ({
   entries,
+  searchContent,
+  fuzzySearchEnabled,
   pickerTags,
-  cardRefs,
   onHoverCard,
-  onDeleteEntry,
   onChangeEntry,
+  onChangeEmoji,
+  onDuplicateNote,
+  onArchiveNote,
+  onDeleteNote,
   updateEntryDate,
   selectedNoteIds,
   onToggleSelection,
   templateOptions,
+  notesLocked,
+  onEditorFocus,
+  onEditorBlur,
 }) => {
   return (
     <EntryList>
       {entries.map((entry, index) => (
         <div
           key={entry.id}
-          ref={(el) => {
-            cardRefs.current[entry.id] = el
-          }}
           onMouseEnter={() => onHoverCard(entry.id)}
           onMouseLeave={() => onHoverCard(null)}
         >
@@ -46,13 +57,22 @@ export const NotesList: React.FC<NotesListProps> = ({
             date={entry.date}
             number={index + 1}
             content={entry.content}
-            onDeleteCard={onDeleteEntry}
+            emoji={entry.emoji}
+            searchContent={searchContent}
+            fuzzySearchEnabled={fuzzySearchEnabled}
             onChangeContent={onChangeEntry}
             onChangeDate={updateEntryDate}
+            onDuplicateNote={onDuplicateNote}
+            onArchiveNote={onArchiveNote}
+            onDeleteNote={onDeleteNote}
             tags={pickerTags}
             selected={selectedNoteIds.includes(entry.id)}
             onToggleSelection={onToggleSelection}
             templateOptions={templateOptions}
+            notesLocked={notesLocked}
+            onEditorFocus={onEditorFocus}
+            onEditorBlur={onEditorBlur}
+            onChangeEmoji={onChangeEmoji}
           />
         </div>
       ))}

@@ -3,14 +3,18 @@ import styled from 'styled-components'
 import { createPortal } from 'react-dom'
 import { IoMdAddCircleOutline } from 'react-icons/io'
 import { FiTag } from 'react-icons/fi'
+import { SearchHighlight } from '../SearchHighlight'
 
 interface CardTagsProps {
   date: string
   tags: string[]
+  searchContent: string
+  fuzzySearchEnabled: boolean
   availableTags: string[]
-  isLocked: boolean
+  readOnly: boolean
 
   tagPickerRef: React.RefObject<HTMLDivElement>
+  tagDropdownRef: React.RefObject<HTMLDivElement>
 
   showTagPicker: boolean
   creatingTag: boolean
@@ -31,9 +35,12 @@ interface CardTagsProps {
 const CardTags: React.FC<CardTagsProps> = ({
   date,
   tags,
+  searchContent,
+  fuzzySearchEnabled,
   availableTags,
-  isLocked,
+  readOnly,
   tagPickerRef,
+  tagDropdownRef,
   showTagPicker,
   creatingTag,
   newTagName,
@@ -50,47 +57,61 @@ const CardTags: React.FC<CardTagsProps> = ({
   const dateInputRef = React.useRef<HTMLInputElement>(null)
   return (
     <Container>
-      <TagList>
-        <>
-          <DateChip
-            onClick={() => {
-              dateInputRef.current?.showPicker?.()
-              dateInputRef.current?.click()
-            }}
-          >
-            {formatDate(date)}
-          </DateChip>
+      <DateChip
+        $disabled={readOnly}
+        aria-disabled={readOnly}
+        onClick={() => {
+          if (readOnly) return
 
-          <input
-            ref={dateInputRef}
-            type="date"
-            value={date}
-            style={{ display: 'none' }}
-            onChange={(e) => onDateChange(e.target.value)}
+          dateInputRef.current?.showPicker?.()
+          dateInputRef.current?.click()
+        }}
+      >
+        {formatDate(date)}
+      </DateChip>
+
+      <input
+        ref={dateInputRef}
+        type="date"
+        value={date}
+        style={{ display: 'none' }}
+        onChange={(e) => onDateChange(e.target.value)}
+      />
+
+      {tags.map((tag) => (
+        <TagChip key={tag} type="button" disabled={readOnly} onClick={() => toggleTag(tag)}>
+          <SearchHighlight
+            text={formatTag(tag)}
+            query={searchContent}
+            fuzzySearchEnabled={fuzzySearchEnabled}
           />
-        </>
-        {tags.map((tag) => (
-          <TagChip key={tag} onClick={() => !isLocked && toggleTag(tag)}>
-            {formatTag(tag)}
-          </TagChip>
-        ))}
-      </TagList>
+        </TagChip>
+      ))}
 
       <TagPicker ref={tagPickerRef}>
-        {!isLocked && (
-          <TagPickerButton onClick={() => setShowTagPicker(!showTagPicker)}>
+        {!readOnly && (
+          <TagPickerButton
+            type="button"
+            title="Add tag"
+            aria-label="Add tag"
+            onClick={() => setShowTagPicker(!showTagPicker)}
+          >
             <IoMdAddCircleOutline />
           </TagPickerButton>
         )}
 
         {showTagPicker &&
           createPortal(
-            <TagDropdown>
+            <TagDropdown ref={tagDropdownRef}>
               {availableTags.map((tag) => (
                 <TagOption
                   key={tag}
                   className={hasTag(tag) ? 'selected' : ''}
-                  onClick={() => toggleTag(tag)}
+                  onClick={() => {
+                    if (!readOnly) {
+                      toggleTag(tag)
+                    }
+                  }}
                 >
                   <FiTag />
                   <span>{formatTag(tag)}</span>
@@ -98,7 +119,7 @@ const CardTags: React.FC<CardTagsProps> = ({
               ))}
 
               {!creatingTag ? (
-                <NewTagButton onClick={() => setCreatingTag(true)}>
+                <NewTagButton onClick={() => !readOnly && setCreatingTag(true)}>
                   <FiTag />
                   New Tag
                 </NewTagButton>
@@ -107,9 +128,9 @@ const CardTags: React.FC<CardTagsProps> = ({
                   autoFocus
                   placeholder="Tag name..."
                   value={newTagName}
-                  onChange={(e) => setNewTagName(e.target.value)}
+                  onChange={(e) => !readOnly && setNewTagName(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
+                    if (!readOnly && e.key === 'Enter') {
                       createTag(newTagName)
                     }
 
@@ -119,6 +140,12 @@ const CardTags: React.FC<CardTagsProps> = ({
                     }
                   }}
                   onBlur={() => {
+                    if (readOnly) {
+                      setCreatingTag(false)
+                      setNewTagName('')
+                      return
+                    }
+
                     if (newTagName.trim()) {
                       createTag(newTagName)
                     } else {
@@ -138,45 +165,21 @@ const CardTags: React.FC<CardTagsProps> = ({
 export default CardTags
 
 const Container = styled.div`
-  display: flex;
-  align-items: flex-start;
-  flex-direction: row !important;
-  justify-content: flex-start !important;
-  gap: 8px;
-`
+  && {
+    width: 100%;
+    min-width: 0;
+    margin-left: 0;
+  }
 
-const DateChip = styled.span`
   display: flex;
   align-items: center;
-
-  padding: 4px 10px;
-
-  border-radius: 999px;
-
-  background: rgba(79, 70, 229, 0.12);
-  color: #4338ca;
-
-  font-size: 11px;
-  font-weight: 600;
-
-  cursor: pointer;
-
-  transition: 0.2s;
-`
-
-const TagList = styled.div`
-  display: flex;
-  flex-wrap: wrap;
   flex-direction: row;
-  align-items: center;
+  flex-wrap: wrap;
   justify-content: flex-start;
-  width: fit-content;
   gap: 6px;
-  width: fit-content;
-  margin-left: 10px;
 `
 
-const TagChip = styled.span`
+const DateChip = styled.span<{ $disabled: boolean }>`
   display: flex;
   align-items: center;
 
@@ -184,9 +187,30 @@ const TagChip = styled.span`
 
   border-radius: 999px;
 
-  background: rgba(79, 70, 229, 0.12);
-  color: #4338ca;
+  background: var(--mavis-brand-soft);
+  color: var(--mavis-text);
 
+  font-size: 11px;
+  font-weight: 600;
+
+  cursor: ${({ $disabled }) => ($disabled ? 'default' : 'pointer')};
+
+  transition: 0.2s;
+`
+
+const TagChip = styled.button`
+  display: flex;
+  align-items: center;
+
+  padding: 4px 10px;
+  border: 0;
+
+  border-radius: 999px;
+
+  background: var(--mavis-brand-soft);
+  color: var(--mavis-text);
+
+  font: inherit;
   font-size: 11px;
   font-weight: 600;
 
@@ -194,27 +218,39 @@ const TagChip = styled.span`
 
   transition: 0.2s;
 
-  &:hover {
-    background: rgba(79, 70, 229, 0.2);
+  &:hover:not(:disabled) {
+    background: var(--mavis-secondary-bg-hover);
+  }
+
+  &:disabled {
+    background: var(--mavis-surface-hover);
+    color: var(--mavis-disabled);
+    cursor: default;
   }
 `
 
 const TagPicker = styled.div`
+  && {
+    width: fit-content;
+    margin-left: 0;
+  }
+
   position: relative;
-  flex: 0 0;
+  flex: 0 0 auto;
   width: fit-content;
   margin: 0;
 `
 
-const TagPickerButton = styled.span`
+const TagPickerButton = styled.button`
   display: flex;
   align-items: center;
   padding: 2px 10px;
+  border: 0;
 
   border-radius: 999px;
 
-  background: rgba(79, 70, 229, 0.12);
-  color: #4338ca;
+  background: var(--mavis-brand-soft);
+  color: var(--mavis-text);
 
   font-size: 14px;
   font-weight: 600;
@@ -224,7 +260,7 @@ const TagPickerButton = styled.span`
   transition: 0.2s;
 
   &:hover {
-    background: rgba(79, 70, 229, 0.2);
+    background: var(--mavis-secondary-bg-hover);
   }
 `
 
@@ -241,7 +277,8 @@ const TagDropdown = styled.div`
   flex-direction: column;
   gap: 2px;
 
-  background: white;
+  background: var(--mavis-surface);
+  border: 1px solid var(--mavis-brand-border);
 
   border-radius: 14px;
 
@@ -265,8 +302,8 @@ const TagOption = styled.span`
   border: none;
   border-radius: 10px;
 
-  background: #f5f6f8;
-  color: #444;
+  background: var(--mavis-surface-subtle);
+  color: var(--mavis-text-secondary);
 
   padding: 8px 10px;
 
@@ -277,11 +314,11 @@ const TagOption = styled.span`
   margin: 0 !important;
 
   &:hover {
-    background: #eceff3;
+    background: var(--mavis-surface-hover);
   }
 
   &.selected {
-    background: #4f46e5;
+    background: #5b4bd8;
     color: white;
   }
 `
@@ -293,11 +330,11 @@ const NewTagButton = styled.span`
   align-items: center;
   gap: 8px;
 
-  border: 1px dashed #4f46e5;
+  border: 1px dashed var(--mavis-brand);
   border-radius: 10px;
 
   background: transparent;
-  color: #4f46e5;
+  color: var(--mavis-text);
 
   padding: 8px 10px;
 
@@ -309,18 +346,19 @@ const NewTagButton = styled.span`
 const NewTagInput = styled.input`
   width: 100%;
 
-  border: 1px solid #d8dce5;
+  border: 1px solid var(--mavis-border);
   border-radius: 10px;
 
   padding: 4px;
 
   font-size: 13px;
 
-  background: white;
+  background: var(--mavis-input);
+  color: var(--mavis-text);
 
   &:focus {
     outline: none;
-    border-color: #4f46e5;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    border-color: var(--mavis-brand);
+    box-shadow: 0 0 0 3px rgba(91, 75, 216, 0.12);
   }
 `

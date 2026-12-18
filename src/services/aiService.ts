@@ -1,5 +1,6 @@
 import OpenAI from 'openai'
 import { getOpenAIKey } from './openAIKeyService'
+import { normalizeAIModel } from './aiModels'
 
 export async function executeAI(
   uid: string,
@@ -9,7 +10,6 @@ export async function executeAI(
   model?: string,
   apiKeyOverride?: string
 ) {
-  console.log(model)
   const apiKey = apiKeyOverride || (await getOpenAIKey(uid))
 
   if (!apiKey) {
@@ -32,7 +32,7 @@ Context:
 ${userContext}
 `
   const response = await openai.responses.create({
-    model: model || 'gpt-5.6-luna',
+    model: normalizeAIModel(model),
     input: input,
   })
 

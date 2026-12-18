@@ -1,28 +1,19 @@
 import React from 'react'
 import styled from 'styled-components'
-import {
-  FiSend,
-  FiCopy,
-  FiTrash2,
-  FiMaximize2,
-  FiMinimize2,
-  FiX,
-  FiMic,
-  FiVolume2,
-  FiSquare,
-  FiCpu,
-} from 'react-icons/fi'
+import { FiSend, FiCopy, FiTrash2, FiMaximize2, FiMinimize2, FiX, FiCpu } from 'react-icons/fi'
 import { IconButton } from '../../../styles/global'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { useSpeechRecognition } from '../../../hooks/useSpeechRecognition'
-import { useTextToSpeech } from '../../../hooks/useTextToSpeech'
+import { useClickOutside } from '../../../hooks/useClickOutside'
 import { useChatAi } from '../context/ChatAiContext'
 import { MdOutlineLayersClear, MdHistoryToggleOff, MdOutlineSummarize } from 'react-icons/md'
 import { TbMessagesOff } from 'react-icons/tb'
 import { TbPrompt } from 'react-icons/tb'
+import { ChatMessage } from '../types/chat'
+import mavis from '../../../assets/mavis.png'
+import { AVAILABLE_AI_MODELS } from '../../../services/aiModels'
 
-const modelsAvailable = ['gpt-5-mini', 'gpt-5.6-luna', 'gpt-5.6-terra', 'gpt-5.6-sol']
+const modelsAvailable = AVAILABLE_AI_MODELS
 
 interface ChatProps {
   uid: string
@@ -40,8 +31,6 @@ export const Chat: React.FC<ChatProps> = ({
   clearSelectedNotes,
 }) => {
   const [isExpanded, setIsExpanded] = React.useState(false)
-  const { listening, transcript, startListening, stopListening } = useSpeechRecognition()
-  const { speak, speaking, stopSpeaking } = useTextToSpeech()
   const {
     prompt,
     setPrompt,
@@ -65,29 +54,50 @@ export const Chat: React.FC<ChatProps> = ({
 
   const [modelPickerOpen, setModelPickerOpen] = React.useState(false)
   const [promptPickerOpen, setPromptPickerOpen] = React.useState(false)
+  const modelPickerRef = React.useRef<HTMLDivElement>(null)
+  const promptPickerRef = React.useRef<HTMLDivElement>(null)
+  const chatHistoryRef = React.useRef<HTMLDivElement>(null)
+  const chatMessageRefs = React.useRef<Record<string, HTMLDivElement | null>>({})
+  const [chatScrollProgress, setChatScrollProgress] = React.useState(0)
 
-  const handleModelPickerClick = () => {
-    const shouldOpen = !modelPickerOpen
-    setModelPickerOpen(shouldOpen)
-  }
+  const updateChatScrollProgress = React.useCallback((element: HTMLDivElement) => {
+    const maxScrollTop = element.scrollHeight - element.clientHeight
+    const progress = maxScrollTop > 0 ? element.scrollTop / maxScrollTop : 0
 
-  React.useEffect(() => {
-    if (!listening && transcript) {
-      setPrompt((old) => (old.length > 0 ? `${old} ${transcript}` : transcript))
-    }
-  }, [listening, transcript, setPrompt])
+    setChatScrollProgress(Math.min(1, Math.max(0, progress)))
+  }, [])
 
-  const handleClearMessages = () => {
-    deleteMessage('all')
-  }
+  const handleChatHistoryScroll = React.useCallback(
+    (event: React.UIEvent<HTMLDivElement>) => {
+      updateChatScrollProgress(event.currentTarget)
+    },
+    [updateChatScrollProgress]
+  )
 
-  const handleSpeakMessage = (content: string) => {
-    if (speaking) {
-      stopSpeaking()
+  React.useLayoutEffect(() => {
+    const chatHistory = chatHistoryRef.current
+
+    if (!chatHistory) {
       return
     }
 
-    speak(content)
+    chatHistory.scrollTop = Math.max(0, chatHistory.scrollHeight - chatHistory.clientHeight)
+    updateChatScrollProgress(chatHistory)
+  }, [isLoading, messages, updateChatScrollProgress])
+
+  const closeModelPicker = React.useCallback(() => setModelPickerOpen(false), [])
+  const closePromptPicker = React.useCallback(() => setPromptPickerOpen(false), [])
+
+  useClickOutside(modelPickerRef, closeModelPicker)
+  useClickOutside(promptPickerRef, closePromptPicker)
+
+  const handleModelPickerClick = () => {
+    setPromptPickerOpen(false)
+    setModelPickerOpen((isOpen) => !isOpen)
+  }
+
+  const handleClearMessages = () => {
+    deleteMessage('all')
   }
 
   const handleCopyMessage = async (content: string) => {
@@ -106,46 +116,106 @@ export const Chat: React.FC<ChatProps> = ({
     setPrompt('')
   }
 
+  const scrollToChatMessage = React.useCallback((id: string) => {
+    const chatHistory = chatHistoryRef.current
+    const message = chatMessageRefs.current[id]
+
+    if (!chatHistory || !message) {
+      return
+    }
+
+    const chatHistoryTop = chatHistory.getBoundingClientRect().top
+    const messageTop = message.getBoundingClientRect().top
+
+    chatHistory.scrollTo({
+      top: Math.max(0, chatHistory.scrollTop + messageTop - chatHistoryTop - 12),
+      behavior: 'smooth',
+    })
+  }, [])
+
   return (
     <ChatContainer>
-      <ChatHistory>
-        {messages.map((message) => (
-          <MessageContainer key={message.id} role={message.role}>
-            <MessageInfo role={message.role}>
-              {message.tokens && (
-                <span>
-                  In: {message.tokens.input}tks Out: {message.tokens.output}tks
-                </span>
-              )}
-            </MessageInfo>
-            <ChatMessageBubble role={message.role}>
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{message.content}</ReactMarkdown>
-            </ChatMessageBubble>
-            <MessageTools role={message.role}>
-              <IconButton title="Read message" onClick={() => handleSpeakMessage(message.content)}>
-                {speaking ? <FiSquare /> : <FiVolume2 />}
-              </IconButton>
-              <IconButton
-                title="Copy message"
-                onClick={() => void handleCopyMessage(message.content)}
-              >
-                <FiCopy />
-              </IconButton>
-              <IconButton title="Delete message" onClick={() => deleteMessage(message.id)}>
-                <FiTrash2 />
-              </IconButton>
-            </MessageTools>
-          </MessageContainer>
-        ))}
-        {isLoading && <ChatMessageBubble role="assistant">Thinking...</ChatMessageBubble>}
-      </ChatHistory>
+      <ChatHistoryArea>
+        <ChatHistory
+          ref={chatHistoryRef}
+          role="log"
+          aria-label="Chat messages"
+          onScroll={handleChatHistoryScroll}
+        >
+          {messages.length === 0 && !isLoading && (
+            <ChatWelcome>
+              <ChatWelcomeAvatar>
+                <ChatWelcomeImage src={mavis} alt="" />
+              </ChatWelcomeAvatar>
+              <ChatWelcomeTitle>Hi, I'm Mavis.</ChatWelcomeTitle>
+              <ChatWelcomeText>
+                Your files, ideas, and memories are ready when you need them. Ask me to help you
+                find a thread, make a plan, or think something through.
+              </ChatWelcomeText>
+            </ChatWelcome>
+          )}
+          {messages.map((message) => (
+            <MessageContainer
+              key={message.id}
+              ref={(element) => {
+                chatMessageRefs.current[message.id] = element
+              }}
+              role={message.role}
+            >
+              <MessageInfo role={message.role}>
+                {message.tokens && (
+                  <span>
+                    In: {message.tokens.input}tks Out: {message.tokens.output}tks
+                  </span>
+                )}
+              </MessageInfo>
+              <ChatMessageBubble role={message.role}>
+                <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
+                  components={{
+                    table({ node: _node, children, ...props }) {
+                      return (
+                        <ChatTableScrollWrapper>
+                          <table {...props}>{children}</table>
+                        </ChatTableScrollWrapper>
+                      )
+                    },
+                  }}
+                >
+                  {message.content}
+                </ReactMarkdown>
+              </ChatMessageBubble>
+              <MessageTools role={message.role}>
+                <IconButton
+                  title="Copy message"
+                  onClick={() => void handleCopyMessage(message.content)}
+                >
+                  <FiCopy />
+                </IconButton>
+                <IconButton title="Delete message" onClick={() => deleteMessage(message.id)}>
+                  <FiTrash2 />
+                </IconButton>
+              </MessageTools>
+            </MessageContainer>
+          ))}
+          {isLoading && <ChatMessageBubble role="assistant">Thinking...</ChatMessageBubble>}
+        </ChatHistory>
+        <ChatMiniMap
+          messages={messages}
+          scrollProgress={chatScrollProgress}
+          onScrollToMessage={scrollToChatMessage}
+        />
+      </ChatHistoryArea>
       <ChatInputArea expanded={isExpanded}>
         <ChatInputContainer>
           <ChatInputHeader>
-            <PromptPicker>
+            <PromptPicker ref={promptPickerRef}>
               <FlatIconButton
                 title="Prompt presets"
-                onClick={() => setPromptPickerOpen(!promptPickerOpen)}
+                onClick={() => {
+                  setModelPickerOpen(false)
+                  setPromptPickerOpen((isOpen) => !isOpen)
+                }}
               >
                 <TbPrompt />
                 <IconButtonLabel>Prompts ({selectedPromptIds.length})</IconButtonLabel>
@@ -166,7 +236,7 @@ export const Chat: React.FC<ChatProps> = ({
                 </ModelDropdown>
               )}
             </PromptPicker>
-            <ModelPicker>
+            <ModelPicker ref={modelPickerRef}>
               <FlatIconButton
                 style={{ margin: '0px !important' }}
                 title="Selecionar modelo de IA"
@@ -217,22 +287,13 @@ export const Chat: React.FC<ChatProps> = ({
               </IconButton>
               <IconButton title="Include chat history in prompts">
                 <MdHistoryToggleOff
-                  color={includeHistory ? '#2563eb' : '#555'}
+                  color={includeHistory ? 'var(--mavis-brand)' : 'var(--mavis-muted)'}
                   onClick={() => setIncludeHistory(!includeHistory)}
                 />
               </IconButton>
               <IconButton title="Clear chat history" onClick={() => handleClearMessages()}>
                 <TbMessagesOff />
               </IconButton>
-              {listening ? (
-                <IconButton title="Stop recording" onClick={stopListening}>
-                  <FiSquare color="#2563eb" />
-                </IconButton>
-              ) : (
-                <IconButton title="Voice input" onClick={startListening}>
-                  <FiMic />
-                </IconButton>
-              )}
               <IconButton
                 title={isExpanded ? 'Collapse' : 'Expand'}
                 onClick={() => setIsExpanded((old) => !old)}
@@ -271,11 +332,100 @@ export const Chat: React.FC<ChatProps> = ({
   )
 }
 
+interface ChatMiniMapProps {
+  messages: ChatMessage[]
+  scrollProgress: number
+  onScrollToMessage: (id: string) => void
+}
+
+const ChatMiniMap: React.FC<ChatMiniMapProps> = ({
+  messages,
+  scrollProgress,
+  onScrollToMessage,
+}) => {
+  const containerRef = React.useRef<HTMLDivElement>(null)
+
+  React.useLayoutEffect(() => {
+    const container = containerRef.current
+
+    if (!container) {
+      return
+    }
+
+    const maxScrollTop = container.scrollHeight - container.clientHeight
+    container.scrollTop = Math.max(0, maxScrollTop * scrollProgress)
+  }, [messages, scrollProgress])
+
+  return (
+    <ChatMiniMapContainer ref={containerRef} role="group" aria-label="Chat message minimap">
+      {messages.map((message, index) => (
+        <ChatMiniMapMessage
+          key={message.id}
+          type="button"
+          aria-label={`Go to ${message.role} message ${index + 1}`}
+          title={`${message.role === 'user' ? 'You' : 'Mavis'} message ${index + 1}`}
+          $role={message.role}
+          style={{
+            height: `${Math.min(Math.max(Math.ceil(message.content.length / 80) * 8, 8), 60)}px`,
+          }}
+          onClick={() => onScrollToMessage(message.id)}
+        />
+      ))}
+    </ChatMiniMapContainer>
+  )
+}
+
 const MessageContainer = styled.div<{ role: string }>`
   display: flex;
   flex-direction: column;
 
   align-items: ${({ role }) => (role === 'user' ? 'flex-end' : 'flex-start')};
+`
+
+const ChatWelcome = styled.div`
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  max-width: 380px;
+  margin: auto;
+  padding: 24px;
+  text-align: center;
+`
+
+const ChatWelcomeAvatar = styled.div`
+  width: 92px;
+  height: 92px;
+  margin-bottom: 16px;
+  overflow: hidden;
+  border: 1px solid var(--mavis-brand-border);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 25%, var(--mavis-surface), var(--mavis-brand-soft));
+  box-shadow: 0 8px 24px rgba(36, 32, 68, 0.12);
+`
+
+const ChatWelcomeImage = styled.img`
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 8%;
+`
+
+const ChatWelcomeTitle = styled.h2`
+  margin: 0 0 8px;
+  color: var(--mavis-brand-deep);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+`
+
+const ChatWelcomeText = styled.p`
+  max-width: 340px;
+  margin: 0;
+  color: var(--mavis-muted);
+  font-size: 13px;
+  line-height: 1.6;
 `
 
 const MessageTools = styled.div<{ role: string }>`
@@ -292,7 +442,7 @@ const MessageTools = styled.div<{ role: string }>`
 
 const MessageInfo = styled.div<{ role: string }>`
   font-size: 10px;
-  color: #555;
+  color: var(--mavis-muted);
   margin-bottom: 2px;
   align-self: ${({ role }) => (role === 'user' ? 'flex-end' : 'flex-start')};
   white-space: nowrap;
@@ -307,7 +457,7 @@ const TextareaWrapper = styled.div`
 
 const ChatInputHeader = styled.span`
   font-size: 12px;
-  color: #555;
+  color: var(--mavis-muted);
   margin-bottom: 4px;
   gap: 30px;
   display: flex;
@@ -318,7 +468,7 @@ const ChatInputHeader = styled.span`
 
 const ChatInfo = styled.span`
   font-size: 12px;
-  color: #555;
+  color: var(--mavis-muted);
 `
 
 const ChatActions = styled.div`
@@ -336,33 +486,45 @@ const ChatContainer = styled.div`
   display: flex;
   flex-direction: column;
   height: 100%;
+  background: var(--mavis-page);
+`
+
+const ChatHistoryArea = styled.div`
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  background: var(--mavis-surface-subtle);
 `
 
 const ChatHistory = styled.div`
   flex: 1;
+  min-width: 0;
+  min-height: 0;
   padding: 12px;
   display: flex;
   flex-direction: column;
   gap: 10px;
   overflow-y: scroll;
   scrollbar-width: thin;
-  scrollbar-color: #b0b0b5 #e0e0e5;
+  background: var(--mavis-surface-subtle);
+  scrollbar-color: var(--mavis-scrollbar) var(--mavis-surface-subtle);
   &::-webkit-scrollbar {
     width: 12px;
   }
 
   &::-webkit-scrollbar-track {
-    background: #e0e0e5;
+    background: var(--mavis-surface-subtle);
   }
 
   &::-webkit-scrollbar-thumb {
-    background: #b0b0b5;
+    background: var(--mavis-scrollbar);
     border-radius: 6px;
-    border: 2px solid #e0e0e5;
+    border: 2px solid var(--mavis-surface-subtle);
   }
 
   &::-webkit-scrollbar-thumb:hover {
-    background: #909095;
+    background: var(--mavis-border-strong);
   }
 
   &,
@@ -381,37 +543,101 @@ const ChatHistory = styled.div`
   }
 `
 
+const ChatMiniMapContainer = styled.div`
+  flex: 0 0 20px;
+  width: 20px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 3px;
+  overflow-y: auto;
+  border-left: 1px solid var(--mavis-brand-border);
+  background: var(--mavis-panel);
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (max-width: 768px) {
+    display: none;
+  }
+`
+
+const ChatMiniMapMessage = styled.button<{ $role: ChatMessage['role'] }>`
+  width: 100%;
+  min-height: 5px;
+  flex-shrink: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: ${({ $role }) => ($role === 'user' ? '#5b4bd8' : '#c4b5fd')};
+  opacity: 0.75;
+
+  &:hover {
+    opacity: 1;
+  }
+`
+
+const ChatTableScrollWrapper = styled.div`
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #c6c0e8 transparent;
+
+  &::-webkit-scrollbar {
+    height: 8px;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: #c6c0e8;
+    border-radius: 6px;
+  }
+`
+
 const ChatMessageBubble = styled.div<{ role: string }>`
   max-width: 100%;
+  min-width: 0;
   padding: 10px 14px;
   border-radius: 12px;
   white-space: pre-wrap;
   word-break: break-word;
   align-self: ${({ role }) => (role === 'user' ? 'flex-end' : 'flex-start')};
-  background: ${({ role }) => (role === 'user' ? '#2563eb' : '#f5f5f5')};
-  color: ${({ role }) => (role === 'user' ? '#fff' : '#222')};
+  background: ${({ role }) => (role === 'user' ? 'var(--mavis-brand)' : 'var(--mavis-surface)')};
+  color: ${({ role }) => (role === 'user' ? '#fff' : 'var(--mavis-text)')};
   padding: 20px;
   margin: 0;
   font: 13px 'Myriad Pro', 'Lucida Grande', Lucida, Verdana, sans-serif;
 
   a:link {
-    color: #00f;
+    color: var(--mavis-markdown-link);
     text-decoration: none;
   }
 
   a:visited {
-    color: #00a;
+    color: var(--mavis-markdown-visited);
     text-decoration: none;
   }
 
   a:hover {
-    color: #f60;
+    color: var(--mavis-markdown-hover);
     text-decoration: underline;
   }
 
   a:active {
-    color: #f60;
+    color: var(--mavis-markdown-hover);
     text-decoration: underline;
+  }
+
+  blockquote {
+    max-width: 100%;
+    overflow-x: hidden;
+    overflow-wrap: anywhere;
+    word-break: break-word;
   }
 
   * html code {
@@ -426,25 +652,27 @@ const ChatMessageBubble = styled.div<{ role: string }>`
   code {
     font-size: 14px;
     font-family: monaco, courier, consolas, monospace;
-    color: green;
+    color: var(--mavis-code-text);
     font-style: italic;
   }
 
   pre {
     margin-top: 5px;
     margin-bottom: 10px;
-    border: 1px solid #c7cfd5;
-    background: #f1f5f9;
+    border: 1px solid var(--mavis-border);
+    background: var(--mavis-code-block);
     margin: 20px 0;
     padding: 8px;
     text-align: left;
+    max-width: 100%;
+    overflow-x: hidden;
     white-space: pre-wrap;
     word-break: break-word;
-    overflow-wrap: break-word;
+    overflow-wrap: anywhere;
   }
 
   hr {
-    color: #919699;
+    color: var(--mavis-divider);
     width: 100%;
   }
 
@@ -460,7 +688,7 @@ const ChatMessageBubble = styled.div<{ role: string }>`
 
   h1 {
     margin-bottom: 1em;
-    color: #000;
+    color: inherit;
     font-size: 22px;
   }
 
@@ -468,7 +696,7 @@ const ChatMessageBubble = styled.div<{ role: string }>`
     margin-top: 1em;
     margin-bottom: 1em;
     font-size: 18px;
-    color: #000;
+    color: inherit;
     padding-bottom: 2px;
   }
 
@@ -476,14 +704,14 @@ const ChatMessageBubble = styled.div<{ role: string }>`
     margin-top: 1em;
     margin-bottom: 1em;
     font-size: 13px;
-    color: #000;
+    color: inherit;
   }
 
   h4 {
     margin-top: 1em;
     margin-bottom: 1em;
     font-size: 11px;
-    color: #000;
+    color: inherit;
   }
 
   h5 {
@@ -491,7 +719,7 @@ const ChatMessageBubble = styled.div<{ role: string }>`
     margin-bottom: 1em;
     padding: 0;
     font-size: 11px;
-    color: #000;
+    color: inherit;
   }
 
   h6 {
@@ -499,7 +727,7 @@ const ChatMessageBubble = styled.div<{ role: string }>`
     margin-bottom: 1em;
     padding: 0;
     font-size: 11px;
-    color: #000;
+    color: inherit;
   }
 
   p {
@@ -548,26 +776,31 @@ const ChatMessageBubble = styled.div<{ role: string }>`
   }
 
   table {
-    display: inline-table;
-    width: auto;
-    border-top: 1px solid #919699;
-    border-left: 1px solid #919699;
+    width: 100%;
+    min-width: 100%;
+    table-layout: auto;
+    border-top: 1px solid var(--mavis-border-strong);
+    border-left: 1px solid var(--mavis-border-strong);
     border-spacing: 0;
     margin: 0;
     margin-bottom: 20px;
-    margin-right: 10px;
+  }
 
-    @media (max-width: 1260px) {
-      width: 100%;
-    }
+  table th,
+  table td {
+    width: fit-content;
+    min-width: 8rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
 
   table th {
     padding: 4px 8px;
-    background: #e2e2e2;
+    background: var(--mavis-table-header);
+    color: var(--mavis-text);
     font-size: 12px;
-    border-bottom: 1px solid #919699;
-    border-right: 1px solid #919699;
+    border-bottom: 1px solid var(--mavis-border-strong);
+    border-right: 1px solid var(--mavis-border-strong);
 
     @media (max-width: 1260px) {
       font-size: 10px;
@@ -585,13 +818,8 @@ const ChatMessageBubble = styled.div<{ role: string }>`
     margin: 0;
     font-size: 12px;
     vertical-align: top;
-    border-bottom: 1px solid #919699;
-    border-right: 1px solid #919699;
-
-    @media (max-width: 1260px) {
-      white-space: pre-wrap;
-      overflow-wrap: break-word;
-    }
+    border-bottom: 1px solid var(--mavis-border-strong);
+    border-right: 1px solid var(--mavis-border-strong);
   }
 
   table td p {
@@ -619,10 +847,10 @@ const ChatMessageBubble = styled.div<{ role: string }>`
     height: 20px;
     min-width: 40px;
     width: fit-content;
-    border: 1px solid #919699;
+    border: 1px solid var(--mavis-border-strong);
     border-radius: 3px;
-    background: #e2e2e2;
-    color: #000;
+    background: var(--mavis-surface-hover);
+    color: var(--mavis-text);
     font-size: 12px;
     cursor: pointer;
     padding: 0 6px;
@@ -646,7 +874,7 @@ const ChatMessageBubble = styled.div<{ role: string }>`
     border: none;
     width: fit-content;
     height: 30px;
-    color: gray !important;
+    color: var(--mavis-muted) !important;
   }
 
   textarea {
@@ -659,10 +887,10 @@ const ChatMessageBubble = styled.div<{ role: string }>`
 `
 
 const ChatInputArea = styled.div<{ expanded: boolean }>`
-  border-top: 1px solid #d0d0d0;
+  border-top: 1px solid var(--mavis-brand-border);
   padding: 10px;
   margin: 0;
-  background: #e0e0e5;
+  background: var(--mavis-panel);
   ${({ expanded }) =>
     expanded &&
     `
@@ -677,7 +905,7 @@ const ChatInputContainer = styled.div`
   display: flex;
   flex-direction: column;
   gap: 2px;
-  background: #e0e0e5;
+  background: var(--mavis-panel);
 `
 
 const ChatTextarea = styled.textarea<{ expanded: boolean }>`
@@ -685,14 +913,16 @@ const ChatTextarea = styled.textarea<{ expanded: boolean }>`
   min-height: ${({ expanded }) => (expanded ? 'calc(100vh - 80px)' : '80px')};
   max-height: ${({ expanded }) => (expanded ? 'calc(100vh - 80px)' : '300px')};
   width: 100%;
-  border: 1px solid #ccc;
+  border: 1px solid var(--mavis-border);
   border-radius: 8px;
+  background: var(--mavis-input);
+  color: var(--mavis-text);
   padding: 10px;
   margin-bottom: 30px !important;
   font-size: 14px;
   &:focus {
     outline: none;
-    border-color: #2563eb;
+    border-color: var(--mavis-brand);
   }
 `
 const ModelPicker = styled.div`
@@ -726,14 +956,14 @@ export const FlatIconButton = styled.div`
   }
 
   &:hover {
-    background: rgba(128, 128, 128, 0.15);
+    background: var(--mavis-brand-soft);
   }
 
   input {
     background: transparent;
     border: none;
     outline: none;
-    color: #2e2e2e;
+    color: var(--mavis-text);
   }
 `
 
@@ -763,7 +993,8 @@ const ModelDropdown = styled.div`
 
   overflow-y: auto;
 
-  background: white;
+  background: var(--mavis-surface);
+  border: 1px solid var(--mavis-brand-border);
   border-radius: 14px;
   padding: 4px;
 
@@ -785,8 +1016,8 @@ const ModelOption = styled.span`
   border: none;
   border-radius: 10px;
 
-  background: #f5f6f8;
-  color: #444;
+  background: var(--mavis-surface-subtle);
+  color: var(--mavis-text-secondary);
 
   padding: 8px 10px;
 
@@ -804,11 +1035,11 @@ const ModelOption = styled.span`
   }
 
   &:hover {
-    background: #eceff3;
+    background: var(--mavis-surface-hover);
   }
 
   &.selected {
-    background: #4f46e5;
+    background: #5b4bd8;
     color: white;
   }
 `

@@ -1,19 +1,28 @@
 import React from 'react'
-import { createPortal } from 'react-dom'
 import styled from 'styled-components'
 import { TemplateOption } from '../utils/cardUtils'
 
 interface FloatingTemplatePickerProps {
   options: TemplateOption[]
   onPicked: (option: TemplateOption) => void
+  dropdownRef: React.RefObject<HTMLDivElement>
 }
 
-const FloatingTemplatePicker: React.FC<FloatingTemplatePickerProps> = ({ options, onPicked }) => {
-  return createPortal(
-    <TemplateDropdown onMouseDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+const FloatingTemplatePicker: React.FC<FloatingTemplatePickerProps> = ({
+  options,
+  onPicked,
+  dropdownRef,
+}) => {
+  return (
+    <TemplateDropdown
+      ref={dropdownRef}
+      onMouseDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+    >
       {options.map((option, index) => (
         <TemplateOptionItem
           key={index}
+          type="button"
           onMouseDown={(e) => {
             e.preventDefault()
             e.stopPropagation()
@@ -25,19 +34,19 @@ const FloatingTemplatePicker: React.FC<FloatingTemplatePickerProps> = ({ options
           </TemplateContent>
         </TemplateOptionItem>
       ))}
-    </TemplateDropdown>,
-    document.body
+    </TemplateDropdown>
   )
 }
 
 export default FloatingTemplatePicker
 
 const TemplateDropdown = styled.div`
-  position: absolute;
+  && {
+    width: max-content;
+    margin: 0;
+  }
 
-  top: 120px;
-  right: 50%;
-
+  position: relative;
   min-width: 220px;
   max-width: 320px;
   max-height: 320px;
@@ -48,7 +57,8 @@ const TemplateDropdown = styled.div`
   flex-direction: column;
   gap: 2px;
 
-  background: white;
+  background: var(--mavis-surface);
+  border: 1px solid var(--mavis-brand-border);
 
   border-radius: 14px;
 
@@ -69,7 +79,7 @@ const TemplateOptionItem = styled.button`
   border: none;
   border-radius: 10px;
 
-  background: #f5f6f8;
+  background: var(--mavis-surface-subtle);
 
   padding: 8px 10px;
 
@@ -80,10 +90,15 @@ const TemplateOptionItem = styled.button`
   text-align: left;
 
   &:hover {
-    background: #eceff3;
+    background: var(--mavis-surface-hover);
   }
 `
 const TemplateContent = styled.div`
+  && {
+    width: 100%;
+    margin: 0;
+  }
+
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -92,7 +107,7 @@ const TemplateContent = styled.div`
 `
 
 const TemplateTitle = styled.span`
-  color: #444;
+  color: var(--mavis-text-secondary);
 
   font-size: 12px;
   font-weight: 600;

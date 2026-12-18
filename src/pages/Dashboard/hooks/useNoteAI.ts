@@ -1,13 +1,35 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { executeAI } from '../../../services/aiService'
+import { DEFAULT_AI_MODEL } from '../../../services/aiModels'
+import { getAIErrorMessage, isAIConnectionError } from '../../../services/aiErrors'
 import { getOpenAIKey, saveOpenAIKey } from '../../../services/openAIKeyService'
 
 interface UseNoteAIProps {
   userId?: string
+  getNoteContext: () => NoteAIContext | null
+  onContentChange: (entryId: string, newText: string) => Promise<void>
+}
+
+export interface NoteAIContext {
+  entryId: string
   value: string
-  textareaRef: React.RefObject<HTMLTextAreaElement | null>
-  pushHistory: (text: string) => void
-  onContentChange: (newText: string) => void
+  textarea: HTMLTextAreaElement | null
+}
+
+export interface NoteAIControls {
+  aiLoading: boolean
+  assistantOpen: boolean
+  instruction: string
+  setInstruction: (instruction: string) => void
+  apiKeyInput: string
+  setApiKeyInput: (apiKey: string) => void
+  requiresApiKey: boolean
+  changeApiKey: () => void
+  error: string
+  openAssistant: () => Promise<void>
+  closeAssistant: () => void
+  clearInstruction: () => void
+  submitInstruction: () => Promise<void>
 }
 
 const systemPrompt = `You are a text editor assistant.
@@ -34,87 +56,171 @@ Rules:
 - Always use markdown.
 - If the code contains commands (@cmd or /cmd), keep them. Use them.
 `
+
 export function useNoteAI({
   userId,
-  value,
-  textareaRef,
-  pushHistory,
+  getNoteContext,
   onContentChange,
-}: UseNoteAIProps) {
+}: UseNoteAIProps): NoteAIControls {
   const [aiLoading, setAiLoading] = useState(false)
+  const [assistantOpen, setAssistantOpen] = useState(false)
+  const [instruction, setInstruction] = useState('')
+  const [apiKeyInput, setApiKeyInput] = useState('')
+  const [requiresApiKey, setRequiresApiKey] = useState(false)
+  const [error, setError] = useState('')
+  const noteDraftRef = useRef<{
+    entryId: string | null
+    value: string
+    selectionStart: number | null
+    selectionEnd: number | null
+  }>({
+    entryId: null,
+    value: '',
+    selectionStart: null,
+    selectionEnd: null,
+  })
 
-  const handleAI = async () => {
-    if (!userId) {
-      alert('User not authenticated')
+  const openAssistant = async () => {
+    const noteContext = getNoteContext()
+    const textarea = noteContext?.textarea
+    const noteText = textarea?.value ?? noteContext?.value ?? ''
+    const selectionStart = textarea?.selectionStart ?? null
+    const selectionEnd = textarea?.selectionEnd ?? null
+
+    noteDraftRef.current = {
+      entryId: noteContext?.entryId ?? null,
+      value: noteText,
+      selectionStart,
+      selectionEnd,
+    }
+
+    setAssistantOpen(true)
+    setInstruction('')
+    setApiKeyInput('')
+    setError('')
+
+    if (!noteContext) {
+      setRequiresApiKey(false)
+      setError('Select a note or start editing a note to use the AI assistant.')
       return
     }
 
-    let apiKey = await getOpenAIKey(userId)
-
-    if (!apiKey) {
-      apiKey =
-        window.prompt('OpenAI API Key not configured.\n\nEnter your OpenAI API Key:')?.trim() || ''
-
-      if (!apiKey) {
-        return
-      }
-
-      await saveOpenAIKey(userId, apiKey)
+    if (!userId) {
+      setRequiresApiKey(false)
+      setError('Sign in to use the AI assistant.')
+      return
     }
 
-    const userInstruction = window.prompt(
-      'Examples:\n\nFix grammar\nSummarize\nRewrite professionally\nTranslate to Portuguese'
-    )
+    try {
+      const apiKey = await getOpenAIKey(userId)
+      setRequiresApiKey(!apiKey)
+    } catch (loadError) {
+      console.error('Failed to load the OpenAI API key.', loadError)
+      setRequiresApiKey(true)
+      setError('Could not load the saved API key. Enter it again to continue.')
+    }
+  }
 
-    if (!userInstruction?.trim()) {
+  const closeAssistant = () => {
+    setAssistantOpen(false)
+    setInstruction('')
+    setApiKeyInput('')
+    setError('')
+  }
+
+  const clearInstruction = () => {
+    setInstruction('')
+    setError('')
+  }
+
+  const changeApiKey = () => {
+    setRequiresApiKey(true)
+    setApiKeyInput('')
+    setError('')
+  }
+
+  const submitInstruction = async () => {
+    if (aiLoading) {
+      return
+    }
+
+    const userInstruction = instruction.trim()
+
+    if (!userInstruction) {
+      setError('Enter an instruction for the note.')
+      return
+    }
+
+    if (!userId) {
+      setError('Sign in to use the AI assistant.')
+      return
+    }
+
+    const { entryId, value: noteText, selectionStart, selectionEnd } = noteDraftRef.current
+
+    if (!entryId) {
+      setError('Select a note or start editing a note to use the AI assistant.')
       return
     }
 
     setAiLoading(true)
+    setError('')
 
     try {
-      pushHistory(value)
+      let apiKey: string
 
-      const textarea = textareaRef.current
+      if (requiresApiKey) {
+        apiKey = apiKeyInput.trim()
 
-      if (textarea && textarea.selectionStart !== textarea.selectionEnd) {
-        const start = textarea.selectionStart
-        const end = textarea.selectionEnd
+        if (!apiKey) {
+          setError('Enter your OpenAI API key.')
+          return
+        }
 
-        const selectedText = value.substring(start, end)
+        await saveOpenAIKey(userId, apiKey)
+        setRequiresApiKey(false)
+        setApiKeyInput('')
+      } else {
+        apiKey = await getOpenAIKey(userId)
+      }
+
+      if (selectionStart !== null && selectionEnd !== null && selectionStart !== selectionEnd) {
+        const selectedText = noteText.substring(selectionStart, selectionEnd)
 
         const result = await executeAI(
           userId,
           systemPrompt,
           userInstruction,
           selectedText,
-          'gpt-5.6-luna',
+          DEFAULT_AI_MODEL,
           apiKey
         )
 
-        const updated = value.substring(0, start) + result.output_text.trim() + value.substring(end)
+        const updated =
+          noteText.substring(0, selectionStart) +
+          result.output_text.trim() +
+          noteText.substring(selectionEnd)
+        await onContentChange(entryId, updated)
+      } else {
+        const result = await executeAI(
+          userId,
+          systemPrompt,
+          userInstruction,
+          noteText,
+          DEFAULT_AI_MODEL,
+          apiKey
+        )
 
-        onContentChange(updated)
-
-        return
+        await onContentChange(entryId, `${noteText}\n\n${result.output_text.trim()}`)
       }
 
-      const result = await executeAI(
-        userId,
-        systemPrompt,
-        userInstruction,
-        value,
-        'gpt-5.6-luna',
-        apiKey
-      )
-
-      const updated = `${value}\n\n${result.output_text.trim()}`
-
-      onContentChange(updated)
-    } catch (error) {
-      console.error(error)
-
-      alert(error instanceof Error ? error.message : 'AI request failed')
+      closeAssistant()
+    } catch (requestError) {
+      console.error('AI note request failed.', requestError)
+      if (isAIConnectionError(requestError)) {
+        setRequiresApiKey(true)
+      }
+      setError(getAIErrorMessage(requestError))
     } finally {
       setAiLoading(false)
     }
@@ -122,6 +228,17 @@ export function useNoteAI({
 
   return {
     aiLoading,
-    handleAI,
+    assistantOpen,
+    instruction,
+    setInstruction,
+    apiKeyInput,
+    setApiKeyInput,
+    requiresApiKey,
+    changeApiKey,
+    error,
+    openAssistant,
+    closeAssistant,
+    clearInstruction,
+    submitInstruction,
   }
 }

@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore'
 
 import { database } from '../../../services/firebase'
+import { normalizeAIModel } from '../../../services/aiModels'
 import { ChatSession } from '../types/chat'
 
 const getSessionsCollection = (userId: string) => {
@@ -35,6 +36,10 @@ const findSessionDocuments = async (
 
 const sortSessions = (sessions: ChatSession[]) => {
   return [...sessions].sort((a, b) => {
+    if (Boolean(a.pinned) !== Boolean(b.pinned)) {
+      return a.pinned ? -1 : 1
+    }
+
     if (a.updatedAt > b.updatedAt) return -1
     if (a.updatedAt < b.updatedAt) return 1
     return 0
@@ -51,7 +56,14 @@ export function useChatSessions(userId: string) {
 
     const snapshot = await getDocs(getSessionsCollection(userId))
 
-    const loadedSessions = snapshot.docs.map((document) => document.data() as ChatSession)
+    const loadedSessions = snapshot.docs.map((document) => {
+      const session = document.data() as ChatSession
+
+      return {
+        ...session,
+        model: normalizeAIModel(session.model),
+      }
+    })
 
     setSessions(sortSessions(loadedSessions))
   }, [userId])
@@ -70,9 +82,10 @@ export function useChatSessions(userId: string) {
         model,
         selectedPromptIds: [],
         messages: [],
+        pinned: false,
       }
 
-      setSessions((current) => [session, ...current])
+      setSessions((current) => sortSessions([session, ...current]))
 
       await addDoc(getSessionsCollection(userId), session)
 
@@ -87,7 +100,9 @@ export function useChatSessions(userId: string) {
         return
       }
 
-      setSessions((current) => current.map((s) => (s.id === session.id ? session : s)))
+      setSessions((current) =>
+        sortSessions(current.map((s) => (s.id === session.id ? session : s)))
+      )
 
       const documents = await findSessionDocuments(userId, session.id)
 
