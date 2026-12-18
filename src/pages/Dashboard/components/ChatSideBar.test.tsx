@@ -48,18 +48,29 @@ describe('ChatSideBar', () => {
     expect(mockToggleSessionPin).toHaveBeenCalledWith('session-1')
   })
 
-  it('does not show a Sessions button in the expanded drawer', () => {
+  it('shows a menu toggle above New Chat in the expanded drawer and closes it when clicked', () => {
+    const setMenuExpanded = jest.fn()
     render(
       <ChatSideBar
         minimized={false}
         setMinimized={jest.fn()}
         menuExpanded
-        setMenuExpanded={jest.fn()}
+        setMenuExpanded={setMenuExpanded}
       />
     )
 
-    expect(screen.queryByTitle('Close sessions menu')).toBeNull()
-    expect(screen.queryByText('Sessions')).toBeNull()
+    const menuButton = screen.getByTitle('Close sessions menu')
+    const newChatButton = screen.getByTitle('New Chat')
+
+    expect(screen.queryByText('Close Menu')).toBeNull()
+    expect(menuButton.querySelector('svg')).not.toBeNull()
+    expect(
+      menuButton.compareDocumentPosition(newChatButton) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).not.toBe(0)
+
+    fireEvent.click(menuButton)
+
+    expect(setMenuExpanded).toHaveBeenCalledWith(false)
   })
 
   it('keeps the sessions drawer open after deleting a session', () => {

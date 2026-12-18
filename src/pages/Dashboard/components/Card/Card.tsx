@@ -404,6 +404,9 @@ export const Card: React.FC<ICardProps> = ({
         tags: mergedTags,
       })
     )
+    void onChangeEmoji(id, option.emoji || '').catch((error) => {
+      console.error('Failed to apply template emoji.', error)
+    })
     setValue(text)
 
     setShowTemplatePicker(false)

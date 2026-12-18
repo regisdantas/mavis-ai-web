@@ -272,6 +272,25 @@ describe('Card global edit lock and draft autosave', () => {
     })
   })
 
+  it('applies the template emoji to the note', () => {
+    const onChangeEmoji = jest.fn(async (_id: string, _emoji: string) => {})
+    renderCard(
+      false,
+      undefined,
+      'Original text',
+      '',
+      false,
+      [{ title: 'Brainstorm', text: 'Template text', emoji: '🧠' }],
+      onChangeEmoji
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Template' }))
+    fireEvent.mouseDown(screen.getByText('Brainstorm'))
+
+    expect(onChangeEmoji).toHaveBeenCalledWith('note-1', '🧠')
+  })
+
   it.each(['Color', 'Template'])(
     'raises the note above its siblings while the %s picker is open',
     (pickerName) => {

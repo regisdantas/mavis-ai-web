@@ -1,5 +1,5 @@
 import React from 'react'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { createEvent, fireEvent, render, screen } from '@testing-library/react'
 import FloatingNoteAIPrompt from './FloatingNoteAIPrompt'
 
 const renderPrompt = (overrides: Partial<React.ComponentProps<typeof FloatingNoteAIPrompt>> = {}) =>
@@ -22,7 +22,7 @@ const renderPrompt = (overrides: Partial<React.ComponentProps<typeof FloatingNot
   )
 
 describe('FloatingNoteAIPrompt', () => {
-  it('sends on Enter on desktop and leaves Ctrl+Enter for a newline', () => {
+  it('sends on Enter on desktop and leaves Ctrl+Enter and Shift+Enter for newlines', () => {
     const originalWidth = window.innerWidth
     const onSend = jest.fn()
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1324 })
@@ -30,6 +30,14 @@ describe('FloatingNoteAIPrompt', () => {
     try {
       renderPrompt({ onSend })
       const instruction = screen.getByLabelText('AI instruction')
+
+      const shiftEnterEvent = createEvent.keyDown(instruction, {
+        key: 'Enter',
+        shiftKey: true,
+      })
+      fireEvent(instruction, shiftEnterEvent)
+      expect(onSend).not.toHaveBeenCalled()
+      expect(shiftEnterEvent.defaultPrevented).toBe(false)
 
       fireEvent.change(instruction, { target: { value: 'Summarize this' } })
       fireEvent.keyDown(instruction, { key: 'Enter', ctrlKey: true })

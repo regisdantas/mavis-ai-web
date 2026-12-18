@@ -110,6 +110,19 @@ describe('ExplorerSideBar fixed-tag menus', () => {
     await waitFor(() => expect(onToggleTagPin).toHaveBeenNthCalledWith(2, 'pinned'))
   })
 
+  it('renders tag menus outside the sidebar so they float above other rows', () => {
+    const { container } = renderExplorer({ customTags: ['projects'] })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Manage projects tag' }))
+    const unpin = screen.getByRole('button', { name: 'Unpin' })
+
+    expect(container.contains(unpin)).toBe(false)
+
+    fireEvent.mouseDown(unpin)
+
+    expect(screen.getByRole('button', { name: 'Unpin' })).toBeTruthy()
+  })
+
   it('collapses the notes menu after an outside click on a small screen', () => {
     const originalWidth = window.innerWidth
     const setExplorerExpanded = jest.fn()

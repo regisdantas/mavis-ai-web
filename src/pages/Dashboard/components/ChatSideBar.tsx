@@ -96,6 +96,23 @@ export const ChatSideBar: React.FC<ChatSideBarProps> = ({
       >
         {menuExpanded && (
           <>
+            <IconButton
+              expanded
+              role="button"
+              tabIndex={0}
+              title="Close sessions menu"
+              aria-label="Close sessions menu"
+              data-sidebar-toggle="sessions"
+              onClick={closeMenuAfterSelection}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  closeMenuAfterSelection()
+                }
+              }}
+            >
+              <FiMenu />
+            </IconButton>
             {minimized && (
               <IconButton
                 expanded

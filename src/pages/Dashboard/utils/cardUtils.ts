@@ -108,6 +108,16 @@ export const getArchiveTags = (tags: string[]) =>
 export const getTrashTags = (tags: string[]) =>
   Array.from(new Set([...tags.filter((tag) => tag !== 'archive'), 'trash']))
 
+export const partitionNoteDeletionTargets = (noteIds: string[], trashedEntryIds: string[]) => {
+  const trashedIds = new Set(trashedEntryIds)
+  const idsToDeletePermanently = noteIds.filter((id) => trashedIds.has(id))
+
+  return {
+    idsToDeletePermanently,
+    idsToMoveToTrash: noteIds.filter((id) => !trashedIds.has(id)),
+  }
+}
+
 export const formatTag = (tag: string) => tag.replace(/\b\w/g, (c) => c.toUpperCase())
 
 export interface TemplateOption {
@@ -115,4 +125,5 @@ export interface TemplateOption {
   text: string
   color?: string
   tags?: string[]
+  emoji?: string
 }

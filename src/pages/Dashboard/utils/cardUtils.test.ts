@@ -4,6 +4,7 @@ import {
   getNoteDisplayColor,
   noteColors,
   parseNoteContent,
+  partitionNoteDeletionTargets,
 } from './cardUtils'
 
 describe('parseNoteContent', () => {
@@ -19,6 +20,17 @@ describe('parseNoteContent', () => {
 
     expect(parsed).not.toHaveProperty('locked')
     expect(defaultContent).not.toHaveProperty('locked')
+  })
+})
+
+describe('partitionNoteDeletionTargets', () => {
+  it('only permanently deletes trashed notes included in the requested action', () => {
+    expect(
+      partitionNoteDeletionTargets(['trashed-note', 'active-note'], ['trashed-note', 'other-trash'])
+    ).toEqual({
+      idsToDeletePermanently: ['trashed-note'],
+      idsToMoveToTrash: ['active-note'],
+    })
   })
 })
 

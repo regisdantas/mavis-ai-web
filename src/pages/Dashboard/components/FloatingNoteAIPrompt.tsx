@@ -43,7 +43,7 @@ const FloatingNoteAIPrompt: React.FC<FloatingNoteAIPromptProps> = ({
         ? window.matchMedia('(max-width: 768px)').matches
         : window.innerWidth <= 768
 
-    if (event.key === 'Enter' && !isSmallScreen && !event.ctrlKey) {
+    if (event.key === 'Enter' && !isSmallScreen && !event.ctrlKey && !event.shiftKey) {
       event.preventDefault()
       onSend()
     }

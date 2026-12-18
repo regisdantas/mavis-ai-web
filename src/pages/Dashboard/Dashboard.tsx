@@ -5,7 +5,13 @@ import { useEntryFilter } from './hooks/useEntryFilter'
 import { useEntries } from './hooks/useEntries'
 import { UserAuth } from '../../context/AuthContext'
 import { HeaderPortal } from '../../components/HeaderPortal'
-import { defaultContent, getArchiveTags, getTrashTags, parseNoteContent } from './utils/cardUtils'
+import {
+  defaultContent,
+  getArchiveTags,
+  getTrashTags,
+  parseNoteContent,
+  partitionNoteDeletionTargets,
+} from './utils/cardUtils'
 import { getTags, isJsonString } from '../../utils'
 import { getTagPinPreferences, saveTagPinPreferences } from '../../services/tagPinPreferences'
 import { useDashboard } from './context/DashboardContext'
@@ -189,7 +195,8 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
       .filter((entry) => {
         try {
           const content = JSON.parse(entry.content)
-          return (content.tags || []).includes('templates')
+          const tags: string[] = content.tags || []
+          return tags.includes('templates') && !tags.includes('trash') && !tags.includes('archive')
         } catch {
           return false
         }
@@ -201,6 +208,7 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
           title: content.title || 'Untitled Template',
           text: content.text || '',
           color: content.color,
+          emoji: entry.emoji || '',
           tags: (content.tags || []).filter((tag: string) => tag !== 'templates'),
         }
       })
@@ -520,16 +528,15 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
       return
     }
 
-    const selectedTrashIds = new Set(
-      entries
-        .filter((entry) => noteIds.includes(entry.id) && getTags(entry.content).includes('trash'))
-        .map((entry) => entry.id)
-    )
-    const noteIdsToMoveToTrash = noteIds.filter((id) => !selectedTrashIds.has(id))
+    const { idsToDeletePermanently: trashIdsToDelete, idsToMoveToTrash: noteIdsToMoveToTrash } =
+      partitionNoteDeletionTargets(
+        noteIds,
+        entries.filter((entry) => getTags(entry.content).includes('trash')).map((entry) => entry.id)
+      )
 
-    if (selectedTrashEntryIds.length) {
-      const selectedTrashLabel = `${selectedTrashEntryIds.length} selected ${
-        selectedTrashEntryIds.length === 1 ? 'note' : 'notes'
+    if (trashIdsToDelete.length) {
+      const selectedTrashLabel = `${trashIdsToDelete.length} selected ${
+        trashIdsToDelete.length === 1 ? 'note' : 'notes'
       }`
       const moveToTrashLabel = `${noteIdsToMoveToTrash.length} selected ${
         noteIdsToMoveToTrash.length === 1 ? 'note' : 'notes'
@@ -557,7 +564,7 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
         }
       })
 
-    await applyEntries(updatedEntries, selectedTrashEntryIds)
+    await applyEntries(updatedEntries, trashIdsToDelete)
   }
 
   const handleArchiveSelectedNotes = async (noteIds = selectedNoteIds) => {

@@ -1,10 +1,10 @@
 import React from 'react'
+import { createPortal } from 'react-dom'
 import { FiFolder, FiMenu, FiMoreVertical } from 'react-icons/fi'
 import { IconButton } from '../../../styles/global'
 import { IconType } from 'react-icons'
 import styled from 'styled-components'
 import { FaRegNoteSticky } from 'react-icons/fa6'
-import { useClickOutside } from '../../../hooks/useClickOutside'
 
 export type TagItem = {
   name: string
@@ -67,14 +67,82 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
   const [openMenuTag, setOpenMenuTag] = React.useState<string | null>(null)
   const [editingTag, setEditingTag] = React.useState<string | null>(null)
   const [editedName, setEditedName] = React.useState('')
+  const [menuPosition, setMenuPosition] = React.useState<{ top: number; right: number } | null>(
+    null
+  )
   const sidebarRef = React.useRef<HTMLDivElement>(null)
   const menuRef = React.useRef<HTMLDivElement>(null)
+  const menuButtonRef = React.useRef<HTMLButtonElement>(null)
+  const popupRef = React.useRef<HTMLDivElement>(null)
   const closeMenu = React.useCallback(() => {
     setOpenMenuTag(null)
     setEditingTag(null)
   }, [])
 
-  useClickOutside(menuRef, closeMenu)
+  React.useEffect(() => {
+    const handleMouseDown = (event: MouseEvent) => {
+      const target = event.target
+      if (
+        !menuRef.current ||
+        !(target instanceof Node) ||
+        menuRef.current.contains(target) ||
+        popupRef.current?.contains(target)
+      ) {
+        return
+      }
+
+      closeMenu()
+    }
+
+    document.addEventListener('mousedown', handleMouseDown)
+    return () => document.removeEventListener('mousedown', handleMouseDown)
+  }, [closeMenu])
+
+  const updateMenuPosition = React.useCallback(() => {
+    const button = menuButtonRef.current
+    if (!button) {
+      setMenuPosition(null)
+      return
+    }
+
+    const rect = button.getBoundingClientRect()
+    const popupHeight = popupRef.current?.offsetHeight ?? 0
+    const fitsBelow = rect.bottom + popupHeight <= window.innerHeight
+    const top = fitsBelow || rect.top < popupHeight ? rect.bottom : rect.top - popupHeight
+
+    setMenuPosition({ top, right: Math.max(window.innerWidth - rect.right, 0) })
+  }, [])
+
+  React.useLayoutEffect(() => {
+    if (!openMenuTag) {
+      setMenuPosition(null)
+      return
+    }
+
+    updateMenuPosition()
+    window.addEventListener('resize', updateMenuPosition)
+    window.addEventListener('scroll', updateMenuPosition, true)
+
+    return () => {
+      window.removeEventListener('resize', updateMenuPosition)
+      window.removeEventListener('scroll', updateMenuPosition, true)
+    }
+  }, [openMenuTag, updateMenuPosition])
+
+  const renderPopup = (children: React.ReactNode) =>
+    createPortal(
+      <PopupMenu
+        ref={popupRef}
+        style={{
+          top: menuPosition?.top ?? 0,
+          right: menuPosition?.right ?? 0,
+          visibility: menuPosition ? 'visible' : 'hidden',
+        }}
+      >
+        {children}
+      </PopupMenu>,
+      document.body
+    )
 
   React.useEffect(() => {
     if (actionsLocked) {
@@ -101,7 +169,11 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
 
       const target = event.target
 
-      if (!(target instanceof Node) || sidebarRef.current?.contains(target)) {
+      if (
+        !(target instanceof Node) ||
+        sidebarRef.current?.contains(target) ||
+        popupRef.current?.contains(target)
+      ) {
         return
       }
 
@@ -153,6 +225,7 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
         {explorerExpanded && canManageTag && (
           <MenuWrapper>
             <MenuButton
+              ref={openMenuTag === tag.name ? menuButtonRef : null}
               type="button"
               disabled={actionsLocked}
               aria-label={`Manage ${tag.name} tag`}
@@ -165,9 +238,9 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
               <FiMoreVertical />
             </MenuButton>
 
-            {openMenuTag === tag.name && (
-              <PopupMenu>
-                {isTrash ? (
+            {openMenuTag === tag.name &&
+              renderPopup(
+                isTrash ? (
                   <>
                     <MenuItem
                       type="button"
@@ -215,9 +288,8 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
                       Remove Selected
                     </MenuItem>
                   </>
-                )}
-              </PopupMenu>
-            )}
+                )
+              )}
           </MenuWrapper>
         )}
       </TagRow>
@@ -275,6 +347,7 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
         {explorerExpanded && (
           <MenuWrapper>
             <MenuButton
+              ref={openMenuTag === tag ? menuButtonRef : null}
               type="button"
               disabled={actionsLocked}
               aria-label={`Manage ${tag} tag`}
@@ -287,47 +360,51 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
               <FiMoreVertical />
             </MenuButton>
 
-            {openMenuTag === tag && (
-              <PopupMenu>
-                <MenuItem
-                  type="button"
-                  disabled={actionsLocked || tagPreferencesLoading}
-                  onClick={() => void runMenuAction(() => onToggleTagPin(tag))}
-                >
-                  {isPinned ? 'Unpin' : 'Pin'}
-                </MenuItem>
+            {openMenuTag === tag &&
+              renderPopup(
+                <>
+                  <MenuItem
+                    type="button"
+                    disabled={actionsLocked || tagPreferencesLoading}
+                    onClick={() => void runMenuAction(() => onToggleTagPin(tag))}
+                  >
+                    {isPinned ? 'Unpin' : 'Pin'}
+                  </MenuItem>
 
-                <MenuItem
-                  type="button"
-                  onClick={() => {
-                    setEditingTag(tag)
-                    setEditedName(tag)
-                  }}
-                >
-                  Rename
-                </MenuItem>
+                  <MenuItem
+                    type="button"
+                    onClick={() => {
+                      setEditingTag(tag)
+                      setEditedName(tag)
+                    }}
+                  >
+                    Rename
+                  </MenuItem>
 
-                <MenuItem type="button" onClick={() => void runMenuAction(() => onDeleteTag(tag))}>
-                  Delete
-                </MenuItem>
+                  <MenuItem
+                    type="button"
+                    onClick={() => void runMenuAction(() => onDeleteTag(tag))}
+                  >
+                    Delete
+                  </MenuItem>
 
-                <MenuItem
-                  type="button"
-                  disabled={!selectedNoteIds.length}
-                  onClick={() => void runMenuAction(() => onAddTagToSelected(tag))}
-                >
-                  Add Selected
-                </MenuItem>
+                  <MenuItem
+                    type="button"
+                    disabled={!selectedNoteIds.length}
+                    onClick={() => void runMenuAction(() => onAddTagToSelected(tag))}
+                  >
+                    Add Selected
+                  </MenuItem>
 
-                <MenuItem
-                  type="button"
-                  disabled={!selectedNoteIds.length}
-                  onClick={() => void runMenuAction(() => onRemoveTagFromSelected(tag))}
-                >
-                  Remove Selected
-                </MenuItem>
-              </PopupMenu>
-            )}
+                  <MenuItem
+                    type="button"
+                    disabled={!selectedNoteIds.length}
+                    onClick={() => void runMenuAction(() => onRemoveTagFromSelected(tag))}
+                  >
+                    Remove Selected
+                  </MenuItem>
+                </>
+              )}
           </MenuWrapper>
         )}
       </TagRow>
@@ -545,16 +622,14 @@ const MenuButton = styled.button`
 `
 
 const PopupMenu = styled.div`
-  position: absolute;
-  top: 100%;
-  right: 0;
+  position: fixed;
   min-width: 160px;
   background: var(--mavis-surface);
   color: var(--mavis-text);
   border: 1px solid var(--mavis-brand-border);
   border-radius: 8px;
   box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
-  z-index: 999;
+  z-index: 10000;
 `
 
 const MenuItem = styled.button<{ disabled?: boolean }>`
