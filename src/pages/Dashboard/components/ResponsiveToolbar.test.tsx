@@ -204,7 +204,6 @@ describe('responsive dashboard toolbar menus', () => {
     render(<NotesToolbar {...createNotesToolbarProps({ notesLocked: true })} />)
 
     const disabledActions = [
-      'Clear search',
       'AI assistant',
       'Redo last note change',
       'Undo last note change',
@@ -217,6 +216,17 @@ describe('responsive dashboard toolbar menus', () => {
       expect(button.disabled).toBe(true)
       expect(window.getComputedStyle(button).color).toBe('rgb(156, 163, 175)')
     })
+  })
+
+  it('keeps the clear-search button readable on the search field', () => {
+    // The search field sits on the brand color, so its icons stay white even when
+    // disabled, instead of turning gray.
+    render(<NotesToolbar {...createNotesToolbarProps({ notesLocked: true })} />)
+
+    const clearButton = screen.getByRole('button', { name: 'Clear search' }) as HTMLButtonElement
+
+    expect(clearButton.disabled).toBe(true)
+    expect(window.getComputedStyle(clearButton).color).toBe('rgb(255, 255, 255)')
   })
 
   it('runs global note actions and distinguishes undo from redo by color', () => {
@@ -347,5 +357,51 @@ describe('responsive dashboard toolbar menus', () => {
 
     fireEvent.click(fuzzyButton)
     expect(onToggleFuzzySearch).toHaveBeenCalledTimes(1)
+  })
+  it('keeps the search field open while a query is present', () => {
+    render(<NotesToolbar {...createNotesToolbarProps({ searchContent: 'duna' })} />)
+
+    const container = document.querySelector('[data-search-expanded="true"]')
+    expect(container).not.toBeNull()
+
+    const input = screen.getByPlaceholderText('Search') as HTMLInputElement
+    expect(input.getAttribute('aria-hidden')).toBe('false')
+    expect((input as HTMLInputElement).value).toBe('duna')
+  })
+
+  it('keeps the field open when a click lands outside while searching', () => {
+    const { rerender } = render(
+      <NotesToolbar {...createNotesToolbarProps({ searchContent: '' })} />
+    )
+
+    // open the field, then type a query
+    fireEvent.click(screen.getByRole('button', { name: 'Open search' }))
+    rerender(<NotesToolbar {...createNotesToolbarProps({ searchContent: 'duna' })} />)
+
+    fireEvent.pointerDown(document.body)
+
+    expect(document.querySelector('[data-search-expanded="true"]')).not.toBeNull()
+  })
+
+  it('collapses the field once the query is cleared', () => {
+    const { rerender } = render(
+      <NotesToolbar {...createNotesToolbarProps({ searchContent: 'duna' })} />
+    )
+
+    expect(document.querySelector('[data-search-expanded="true"]')).not.toBeNull()
+
+    rerender(<NotesToolbar {...createNotesToolbarProps({ searchContent: '' })} />)
+
+    expect(document.querySelector('[data-search-expanded="true"]')).toBeNull()
+  })
+
+  it('clears the query and releases the field from the clear button', () => {
+    const onSearchChange = jest.fn()
+
+    render(<NotesToolbar {...createNotesToolbarProps({ searchContent: 'duna', onSearchChange })} />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
+
+    expect(onSearchChange).toHaveBeenCalledWith('')
   })
 })

@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore'
 
 import { database } from '../../../services/firebase'
+import { withoutUndefined } from '../../../services/firestoreSanitize'
 import { normalizeAIModel } from '../../../services/aiModels'
 import { ChatSession } from '../types/chat'
 
@@ -106,9 +107,11 @@ export function useChatSessions(userId: string) {
 
       const documents = await findSessionDocuments(userId, session.id)
 
+      const payload = withoutUndefined(session)
+
       await Promise.all(
         documents.map((document) =>
-          setDoc(doc(database, `users/${userId}/chatSessions/${document.id}`), session)
+          setDoc(doc(database, `users/${userId}/chatSessions/${document.id}`), payload)
         )
       )
     },

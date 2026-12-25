@@ -1,7 +1,12 @@
 import {
+  AI_INSTRUCTIONS_TAG,
+  collectAIInstructions,
   darkNoteColorMap,
   defaultContent,
+  formatTag,
   getNoteDisplayColor,
+  isAIInstructionsTag,
+  LEGACY_AI_INSTRUCTION_TAG,
   noteColors,
   parseNoteContent,
   partitionNoteDeletionTargets,
@@ -67,5 +72,37 @@ describe('getNoteDisplayColor', () => {
 
     expect(mappedColor).not.toBe('#A0C0E0')
     expect(getWhiteTextContrast(mappedColor)).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('AI Instructions tag', () => {
+  it('labels both the current and legacy tag as AI Instructions', () => {
+    expect(formatTag(AI_INSTRUCTIONS_TAG)).toBe('AI Instructions')
+    expect(formatTag(LEGACY_AI_INSTRUCTION_TAG)).toBe('AI Instructions')
+  })
+
+  it('recognizes both tags as instructions', () => {
+    expect(isAIInstructionsTag(AI_INSTRUCTIONS_TAG)).toBe(true)
+    expect(isAIInstructionsTag(LEGACY_AI_INSTRUCTION_TAG)).toBe(true)
+    expect(isAIInstructionsTag('ideas')).toBe(false)
+  })
+
+  it('collects instructions and ignores other notes', () => {
+    const entries = [
+      {
+        id: 'i1',
+        content: JSON.stringify({
+          title: 'House style',
+          text: 'Be brief.',
+          tags: ['ai-instructions'],
+        }),
+      },
+      { id: 'n1', content: JSON.stringify({ title: 'Note', text: 'x', tags: ['ideas'] }) },
+      { id: 'bad', content: 'not json' },
+    ]
+
+    expect(collectAIInstructions(entries)).toEqual([
+      { id: 'i1', title: 'House style', instruction: 'Be brief.' },
+    ])
   })
 })

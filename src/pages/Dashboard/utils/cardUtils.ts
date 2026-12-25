@@ -64,7 +64,11 @@ const darkenUnmappedHexColor = (color: string) => {
       : (hex.match(/.{2}/g) || []).map((channel) => parseInt(channel, 16))
 
   return `#${channels
-    .map((channel) => Math.round(channel * 0.3).toString(16).padStart(2, '0'))
+    .map((channel) =>
+      Math.round(channel * 0.3)
+        .toString(16)
+        .padStart(2, '0')
+    )
     .join('')}`
 }
 
@@ -118,7 +122,190 @@ export const partitionNoteDeletionTargets = (noteIds: string[], trashedEntryIds:
   }
 }
 
-export const formatTag = (tag: string) => tag.replace(/\b\w/g, (c) => c.toUpperCase())
+export const AI_INSTRUCTIONS_TAG = 'ai-instructions'
+/** The tag these notes used before the rename; kept so old notes stay recognized. */
+export const LEGACY_AI_INSTRUCTION_TAG = 'prompts'
+export const AI_SKILLS_TAG = 'ai-skills'
+export const ARTIFACTS_TAG = 'artifacts'
+
+export const isAIInstructionsTag = (tag: unknown): boolean =>
+  tag === AI_INSTRUCTIONS_TAG || tag === LEGACY_AI_INSTRUCTION_TAG
+
+export const isAISkillsTag = (tag: unknown): boolean => tag === AI_SKILLS_TAG
+
+export interface AISkill {
+  id: string
+  slug: string
+  title: string
+  description: string
+  instruction: string
+}
+
+/** Turns a free-form skill name into a `/slash-name`. */
+export const createSkillSlug = (name: string) =>
+  name
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '') || 'skill'
+
+export const findAISkillBySlug = (skills: AISkill[], slug: string): AISkill | null => {
+  const normalized = slug.trim().replace(/^\//, '').toLowerCase()
+
+  return (
+    skills.find((skill) => skill.slug === normalized) ||
+    skills.find((skill) => skill.slug.toLowerCase() === normalized) ||
+    skills.find(
+      (skill) =>
+        createSkillSlug(skill.title) === normalized || skill.title.toLowerCase() === normalized
+    ) ||
+    null
+  )
+}
+
+export const HARNESS_SESSION_TAG_PREFIX = 'AI-'
+
+/**
+ * Tag that ties a note to the chat session that produced it. It is an internal
+ * system tag: it is shown on the note itself but never offered as a collection
+ * or in the tag picker.
+ */
+export const sessionTagFor = (sessionId: string) => `${HARNESS_SESSION_TAG_PREFIX}${sessionId}`
+
+export const isHarnessSessionTag = (tag: unknown): boolean =>
+  typeof tag === 'string' && tag.startsWith(HARNESS_SESSION_TAG_PREFIX)
+
+/** Reads the AI Instructions notes out of raw entries, newest first. */
+/** Reads the parsed shape from either a raw entry or an already-parsed note. */
+interface NoteShape {
+  title?: string
+  text?: string
+  tags?: string[]
+  skillSlug?: string
+  description?: string
+}
+
+const readNoteShape = (entry: {
+  content?: string
+  title?: string
+  text?: string
+  tags?: string[]
+  skillSlug?: string
+  description?: string
+}): NoteShape | null => {
+  if (typeof entry.content === 'string') {
+    try {
+      return JSON.parse(entry.content)
+    } catch {
+      return null
+    }
+  }
+
+  return {
+    title: entry.title,
+    text: entry.text,
+    tags: entry.tags,
+    skillSlug: entry.skillSlug,
+    description: entry.description,
+  }
+}
+
+export const collectAIInstructions = (
+  entries: {
+    id: string
+    content?: string
+    title?: string
+    text?: string
+    tags?: string[]
+  }[]
+): { id: string; title: string; instruction: string }[] =>
+  entries.flatMap((entry) => {
+    const content = readNoteShape(entry)
+
+    if (!content || !(content.tags || []).some(isAIInstructionsTag)) {
+      return []
+    }
+
+    return [
+      {
+        id: entry.id,
+        title: content.title?.trim() || 'Untitled AI Instruction',
+        instruction: content.text || '',
+      },
+    ]
+  })
+
+/**
+ * Reads the AI Skills notes out of raw entries. A skill's slug is stored on the
+ * note when it was created, and derived from its title otherwise, so notes written
+ * by hand still become usable skills.
+ */
+export const collectAISkills = (
+  entries: {
+    id: string
+    content?: string
+    title?: string
+    text?: string
+    tags?: string[]
+    skillSlug?: string
+    description?: string
+  }[]
+): AISkill[] => {
+  const usedSlugs = new Set<string>()
+
+  return entries.flatMap((entry) => {
+    const content = readNoteShape(entry)
+
+    if (!content || !(content.tags || []).some(isAISkillsTag)) {
+      return []
+    }
+
+    const title = content.title?.trim() || 'Untitled skill'
+    const baseSlug =
+      content.skillSlug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(content.skillSlug)
+        ? content.skillSlug
+        : createSkillSlug(title)
+
+    let slug = baseSlug
+    let suffix = 2
+
+    while (usedSlugs.has(slug)) {
+      slug = `${baseSlug}-${suffix}`
+      suffix += 1
+    }
+
+    usedSlugs.add(slug)
+
+    const body = content.text || ''
+    const firstDescriptionLine = body
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^#+\s*/, '').trim())
+      .find(Boolean)
+
+    return [
+      {
+        id: entry.id,
+        slug,
+        title,
+        description: content.description?.trim() || (firstDescriptionLine || '').slice(0, 180),
+        instruction: body,
+      },
+    ]
+  })
+}
+
+export const formatTag = (tag: string) => {
+  if (isAIInstructionsTag(tag)) {
+    return 'AI Instructions'
+  }
+
+  if (isAISkillsTag(tag)) {
+    return 'AI Skills'
+  }
+
+  return tag.replace(/\b\w/g, (c) => c.toUpperCase())
+}
 
 export interface TemplateOption {
   title: string

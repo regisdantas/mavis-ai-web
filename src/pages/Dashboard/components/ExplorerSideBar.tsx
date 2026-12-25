@@ -5,6 +5,7 @@ import { IconButton } from '../../../styles/global'
 import { IconType } from 'react-icons'
 import styled from 'styled-components'
 import { FaRegNoteSticky } from 'react-icons/fa6'
+import { formatTag } from '../utils/cardUtils'
 
 export type TagItem = {
   name: string
@@ -63,7 +64,6 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
   actionsLocked = false,
   tagPreferencesLoading = false,
 }) => {
-  const formatTag = (tag: string) => tag.replace(/\b\w/g, (c) => c.toUpperCase())
   const [openMenuTag, setOpenMenuTag] = React.useState<string | null>(null)
   const [editingTag, setEditingTag] = React.useState<string | null>(null)
   const [editedName, setEditedName] = React.useState('')

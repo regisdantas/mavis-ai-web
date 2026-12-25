@@ -479,3 +479,53 @@ describe('Card global edit lock and draft autosave', () => {
     expect(highlightedTitle?.textContent).toBe('Test')
   })
 })
+
+describe('Card harness session tag', () => {
+  const renderTaggedCard = (tags: string[]) => {
+    const content = JSON.stringify({
+      title: 'Artifact',
+      text: 'body',
+      tags,
+      color: '#fff',
+    })
+
+    return render(
+      <Card
+        id="note-1"
+        number={1}
+        date="2026-11-25"
+        content={content}
+        emoji=""
+        searchContent=""
+        fuzzySearchEnabled={false}
+        notesLocked={false}
+        onChangeContent={jest.fn(async () => {})}
+        onChangeEmoji={jest.fn(async () => {})}
+        onChangeDate={jest.fn()}
+        onDuplicateNote={jest.fn(async () => {})}
+        onArchiveNote={jest.fn(async () => {})}
+        onDeleteNote={jest.fn(async () => {})}
+        tags={[]}
+        selected={false}
+        onToggleSelection={jest.fn()}
+        templateOptions={[]}
+        onEditorFocus={jest.fn()}
+        onEditorBlur={jest.fn()}
+      />
+    )
+  }
+
+  it('shows the internal session tag on the note', () => {
+    renderTaggedCard(['artifacts', 'AI-2f1c9b7a'])
+
+    expect(screen.getByText('AI-2f1c9b7a')).toBeTruthy()
+  })
+
+  it('does not let the session tag be removed like a normal tag', () => {
+    renderTaggedCard(['AI-2f1c9b7a'])
+
+    const chip = screen.getByLabelText(/Harness session tag/i)
+
+    expect(chip.hasAttribute('disabled')).toBe(true)
+  })
+})

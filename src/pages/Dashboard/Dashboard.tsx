@@ -21,6 +21,8 @@ import { Chat } from './components/Chat'
 import { ChatToolbar } from './components/ChatToolbar'
 import { ChatSideBar } from './components/ChatSideBar'
 import { ChatAiProvider } from './context/ChatAiContext'
+import { createFirestoreHarnessStorage } from '../../services/firestoreHarnessStorage'
+import { ARTIFACTS_TAG } from './utils/cardUtils'
 import { useNoteAI } from './hooks/useNoteAI'
 
 interface DashboardProps {
@@ -76,6 +78,10 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
     canUndo,
     canRedo,
   } = useEntries(user?.uid || '')
+  const harnessStorage = React.useMemo(
+    () => createFirestoreHarnessStorage(userId, () => fetchEntries()),
+    [userId, fetchEntries]
+  )
   const {
     searchContent,
     setSearchContent,
@@ -293,6 +299,46 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
   const clearSelectedNotes = React.useCallback(() => {
     setSelectedNoteIds([])
   }, [])
+
+  /**
+   * Reveal a note produced by the harness. It only navigates the explorer to the
+   * note: the note is not selected, so nothing is added to the chat context.
+   */
+  const handleShowArtifactNote = React.useCallback(
+    (entryId: string) => {
+      const entry = entries.find((candidate) => candidate.id === entryId)
+
+      if (!entry) {
+        return
+      }
+
+      setNotesMinimized(false)
+      setActiveMobileView('notes')
+
+      // the card may already be mounted, so scroll to it after the filters settle
+      window.requestAnimationFrame(() => {
+        document
+          .querySelector(`[data-note-id="${entryId}"]`)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      })
+
+      const tags = getTags(entry.content)
+
+      if (tags.includes(ARTIFACTS_TAG)) {
+        setSelectedTag(ARTIFACTS_TAG)
+        setSearchContent('')
+        return
+      }
+
+      const matchingTag = tags.find((tag) => availableTags.includes(tag))
+
+      if (matchingTag) {
+        setSelectedTag(matchingTag)
+        setSearchContent('')
+      }
+    },
+    [availableTags, entries, setSearchContent, setSelectedTag]
+  )
 
   React.useEffect(() => {
     setSelectedNoteIds((current) =>
@@ -617,27 +663,6 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
     await applyEntries([], trashedEntryIds)
   }
 
-  const availablePromptNotes = React.useMemo(() => {
-    return entries
-      .filter((entry) => {
-        try {
-          const content = JSON.parse(entry.content)
-
-          return (content.tags || []).includes('prompts')
-        } catch {
-          return false
-        }
-      })
-      .map((entry) => {
-        const content = JSON.parse(entry.content)
-
-        return {
-          id: entry.id,
-          title: content.title || 'Untitled Prompt',
-        }
-      })
-  }, [entries])
-
   const handleChangeEntry = updateEntry
   const handleArchiveSelectedFromToolbar = async () => {
     try {
@@ -721,6 +746,7 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
         noteTitles={selectedNoteTitles}
         clearSelectedNotes={clearSelectedNotes}
         entries={entries}
+        harnessStorage={harnessStorage}
       >
         <HeaderPortal>
           <NotesToolbar
@@ -827,6 +853,7 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
                 noteTitles={selectedNoteTitles}
                 notesCount={selectedNoteIds.length}
                 clearSelectedNotes={clearSelectedNotes}
+                onShowArtifactNote={handleShowArtifactNote}
               />
             </ChatPanel>
             <ChatSideBar

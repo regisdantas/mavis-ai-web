@@ -84,14 +84,17 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
   notesLocked,
   onToggleNotesLock,
 }) => {
+  const hasSearchQuery = searchContent.trim() !== ''
   const [searchExpanded, setSearchExpanded] = React.useState(false)
+  // A non-empty query keeps the field open, so the user can see and edit it.
+  const searchOpen = searchExpanded || hasSearchQuery
   const searchContainerRef = React.useRef<HTMLDivElement>(null)
   const searchInputRef = React.useRef<HTMLInputElement>(null)
   const assistantButtonRef = React.useRef<HTMLButtonElement>(null)
   const assistantPromptRef = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
-    if (!searchExpanded) {
+    if (!searchOpen) {
       return
     }
 
@@ -99,14 +102,17 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
       const target = event.target
 
       if (!(target instanceof Node) || !searchContainerRef.current?.contains(target)) {
-        setSearchExpanded(false)
+        // Keep the field open while it holds a query the user still needs to see.
+        if (!hasSearchQuery) {
+          setSearchExpanded(false)
+        }
       }
     }
 
     document.addEventListener('pointerdown', handleOutsidePointerDown)
 
     return () => document.removeEventListener('pointerdown', handleOutsidePointerDown)
-  }, [searchExpanded])
+  }, [searchOpen, hasSearchQuery])
 
   React.useEffect(() => {
     if (searchExpanded) {
@@ -158,7 +164,7 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
       minimized={minimized}
       mobileActive={mobileActive}
     >
-      <LeftActions $searchExpanded={searchExpanded}>
+      <LeftActions $searchExpanded={searchOpen}>
         {!minimized && (
           <PanelToggle
             type="button"
@@ -173,7 +179,7 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
       </LeftActions>
 
       <RightActions>
-        <ToolbarTools $minimized={minimized} data-search-expanded={searchExpanded}>
+        <ToolbarTools $minimized={minimized} data-search-expanded={searchOpen}>
           <MobileMenuButton
             type="button"
             title={explorerExpanded ? 'Collapse notes menu' : 'Expand notes menu'}
@@ -183,52 +189,67 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
           >
             <FiMenu />
           </MobileMenuButton>
-          <SearchContainer ref={searchContainerRef} $searchExpanded={searchExpanded}>
+          <SearchContainer ref={searchContainerRef} $searchExpanded={searchOpen}>
             <SearchToggleButton
-              $searchExpanded={searchExpanded}
+              $searchExpanded={searchOpen}
               type="button"
               aria-label="Open search"
-              aria-expanded={searchExpanded}
-              tabIndex={searchExpanded ? -1 : 0}
+              aria-expanded={searchOpen}
+              tabIndex={searchOpen ? -1 : 0}
               onClick={() => setSearchExpanded(true)}
             >
               <FiSearch />
             </SearchToggleButton>
             <input
               ref={searchInputRef}
-              aria-hidden={!searchExpanded}
-              tabIndex={searchExpanded ? 0 : -1}
+              aria-hidden={!searchOpen}
+              tabIndex={searchOpen ? 0 : -1}
               placeholder="Search"
               value={searchContent}
               onChange={(event) => onSearchChange(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === 'Escape') {
+                if (event.key === 'Escape') {
                   event.preventDefault()
                   event.currentTarget.blur()
                   setSearchExpanded(false)
+                  return
+                }
+
+                if (event.key === 'Enter') {
+                  event.preventDefault()
+                  // keep the field open while it still holds a query
+                  event.currentTarget.blur()
+
+                  if (!hasSearchQuery) {
+                    setSearchExpanded(false)
+                  }
                 }
               }}
             />
             <FuzzySearchButton
-              $searchExpanded={searchExpanded}
+              $searchExpanded={searchOpen}
               $active={fuzzySearchEnabled}
               type="button"
               aria-label={fuzzySearchEnabled ? 'Disable fuzzy search' : 'Enable fuzzy search'}
               aria-pressed={fuzzySearchEnabled}
               title={fuzzySearchEnabled ? 'Disable fuzzy search' : 'Enable fuzzy search'}
-              tabIndex={searchExpanded ? 0 : -1}
+              tabIndex={searchOpen ? 0 : -1}
               onClick={onToggleFuzzySearch}
             >
               <FiZap />
             </FuzzySearchButton>
             <SearchClearButton
-              $searchExpanded={searchExpanded}
+              $searchExpanded={searchOpen}
               type="button"
               aria-label="Clear search"
               title="Clear search"
-              tabIndex={searchExpanded ? 0 : -1}
+              tabIndex={searchOpen ? 0 : -1}
               disabled={!searchContent}
-              onClick={() => onSearchChange('')}
+              onClick={() => {
+                onSearchChange('')
+                // clearing the query releases the field so it can collapse again
+                setSearchExpanded(false)
+              }}
             >
               <MdOutlineClear />
             </SearchClearButton>
@@ -435,6 +456,11 @@ const SearchContainer = styled.div<{ $searchExpanded: boolean }>`
     transition: flex-grow 220ms ease, opacity 160ms ease, padding 220ms ease;
   }
 
+  input::placeholder {
+    color: #ffffff;
+    opacity: 0.9;
+  }
+
   @media (max-width: 1260px) {
     flex-basis: ${({ $searchExpanded }) => ($searchExpanded ? '160px' : '30px')};
     width: ${({ $searchExpanded }) => ($searchExpanded ? '160px' : '30px')};
@@ -517,18 +543,25 @@ const SearchClearButton = styled.button<{ $searchExpanded: boolean }>`
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: ${({ theme }) => theme.brand || '#5b4bd8'};
+  color: #ffffff;
   opacity: ${({ $searchExpanded }) => ($searchExpanded ? 1 : 0)};
   pointer-events: ${({ $searchExpanded }) => ($searchExpanded ? 'auto' : 'none')};
   transition: flex-basis 220ms ease, opacity 160ms ease, margin 220ms ease;
 
   &:disabled {
-    color: ${({ theme }) => theme.disabled || '#9ca3af'};
+    color: #ffffff;
+    opacity: ${({ $searchExpanded }) => ($searchExpanded ? 0.5 : 0)};
     cursor: default;
   }
 
   @media (max-width: 768px) {
-    color: #bfdbfe;
+    color: var(--mavis-text);
+  }
+
+  @media (max-width: 768px) {
+    &:disabled {
+      color: var(--mavis-muted);
+    }
   }
 `
 

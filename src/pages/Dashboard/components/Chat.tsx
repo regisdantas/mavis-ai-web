@@ -1,6 +1,19 @@
 import React from 'react'
 import styled from 'styled-components'
-import { FiSend, FiCopy, FiTrash2, FiMaximize2, FiMinimize2, FiX, FiCpu } from 'react-icons/fi'
+import {
+  FiSend,
+  FiCopy,
+  FiTrash2,
+  FiMaximize2,
+  FiMinimize2,
+  FiX,
+  FiCpu,
+  FiFileText,
+  FiMoreHorizontal,
+  FiPackage,
+  FiRotateCcw,
+  FiSquare,
+} from 'react-icons/fi'
 import { IconButton } from '../../../styles/global'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -8,10 +21,17 @@ import { useClickOutside } from '../../../hooks/useClickOutside'
 import { useChatAi } from '../context/ChatAiContext'
 import { MdOutlineLayersClear, MdHistoryToggleOff, MdOutlineSummarize } from 'react-icons/md'
 import { TbMessagesOff } from 'react-icons/tb'
-import { TbPrompt } from 'react-icons/tb'
 import { ChatMessage } from '../types/chat'
 import mavis from '../../../assets/mavis.png'
 import { AVAILABLE_AI_MODELS } from '../../../services/aiModels'
+import { AISkill } from '../utils/cardUtils'
+import { formatConversationForClipboard } from '../utils/conversationExport'
+import {
+  getSkillToken,
+  insertSkillReference,
+  matchSkills,
+  SkillToken,
+} from '../utils/skillAutocomplete'
 
 const modelsAvailable = AVAILABLE_AI_MODELS
 
@@ -21,6 +41,7 @@ interface ChatProps {
   noteTitles: string[]
   notesCount: number
   clearSelectedNotes: () => void
+  onShowArtifactNote?: (entryId: string) => void
 }
 
 export const Chat: React.FC<ChatProps> = ({
@@ -29,6 +50,7 @@ export const Chat: React.FC<ChatProps> = ({
   noteTitles,
   notesCount,
   clearSelectedNotes,
+  onShowArtifactNote,
 }) => {
   const [isExpanded, setIsExpanded] = React.useState(false)
   const {
@@ -42,20 +64,31 @@ export const Chat: React.FC<ChatProps> = ({
     selectedModel,
     setSelectedModel,
 
-    selectedPromptIds,
-    availablePromptNotes,
-    togglePrompt,
-
     includeHistory,
     setIncludeHistory,
 
     summarizeHistory,
+
+    harness,
+    isHarnessStopping,
+    stopHarness,
+    skills,
+    artifacts,
+    refreshArtifacts,
+    revertToCheckpoint,
+    setHarnessEnabled,
   } = useChatAi()
 
   const [modelPickerOpen, setModelPickerOpen] = React.useState(false)
-  const [promptPickerOpen, setPromptPickerOpen] = React.useState(false)
+  const [artifactPickerOpen, setArtifactPickerOpen] = React.useState(false)
+  const artifactPickerRef = React.useRef<HTMLDivElement>(null)
+  const [chatToolsOpen, setChatToolsOpen] = React.useState(false)
+  const [skillToken, setSkillToken] = React.useState<SkillToken | null>(null)
+  const [activeSkillIndex, setActiveSkillIndex] = React.useState(0)
+  const chatTextareaRef = React.useRef<HTMLTextAreaElement>(null)
+  const chatToolsRef = React.useRef<HTMLDivElement>(null)
+  const textareaWrapperRef = React.useRef<HTMLDivElement>(null)
   const modelPickerRef = React.useRef<HTMLDivElement>(null)
-  const promptPickerRef = React.useRef<HTMLDivElement>(null)
   const chatHistoryRef = React.useRef<HTMLDivElement>(null)
   const chatMessageRefs = React.useRef<Record<string, HTMLDivElement | null>>({})
   const [chatScrollProgress, setChatScrollProgress] = React.useState(0)
@@ -86,18 +119,44 @@ export const Chat: React.FC<ChatProps> = ({
   }, [isLoading, messages, updateChatScrollProgress])
 
   const closeModelPicker = React.useCallback(() => setModelPickerOpen(false), [])
-  const closePromptPicker = React.useCallback(() => setPromptPickerOpen(false), [])
+  const closeArtifactPicker = React.useCallback(() => setArtifactPickerOpen(false), [])
+  const closeChatTools = React.useCallback(() => setChatToolsOpen(false), [])
+  const closeSkillAutocomplete = React.useCallback(() => setSkillToken(null), [])
 
   useClickOutside(modelPickerRef, closeModelPicker)
-  useClickOutside(promptPickerRef, closePromptPicker)
+  useClickOutside(artifactPickerRef, closeArtifactPicker)
+  useClickOutside(chatToolsRef, closeChatTools)
+  useClickOutside(textareaWrapperRef, closeSkillAutocomplete)
 
   const handleModelPickerClick = () => {
-    setPromptPickerOpen(false)
     setModelPickerOpen((isOpen) => !isOpen)
+  }
+
+  const handleCopyAll = async () => {
+    if (messages.length === 0) {
+      return
+    }
+
+    await navigator.clipboard.writeText(formatConversationForClipboard(messages))
+    setChatToolsOpen(false)
   }
 
   const handleClearMessages = () => {
     deleteMessage('all')
+    setChatToolsOpen(false)
+  }
+
+  const handleSummarizeHistory = () => {
+    void summarizeHistory()
+    setChatToolsOpen(false)
+  }
+
+  const handleToggleHarness = async () => {
+    try {
+      await setHarnessEnabled(!harness.enabled)
+    } catch (error) {
+      console.error('Failed to update the harness mode.', error)
+    }
   }
 
   const handleCopyMessage = async (content: string) => {
@@ -114,6 +173,30 @@ export const Chat: React.FC<ChatProps> = ({
 
   const handleClearInput = () => {
     setPrompt('')
+  }
+
+  const matchingSkills = React.useMemo(
+    () => matchSkills(skills, skillToken?.query || ''),
+    [skills, skillToken]
+  )
+
+  const updateSkillToken = (value: string, cursor: number | null) => {
+    setSkillToken(getSkillToken(value, cursor ?? value.length))
+    setActiveSkillIndex(0)
+  }
+
+  const applySkillReference = (skill: AISkill) => {
+    if (!skillToken) {
+      return
+    }
+
+    const next = insertSkillReference(prompt, skillToken, skill)
+    setPrompt(next.value)
+    setSkillToken(null)
+    window.requestAnimationFrame(() => {
+      chatTextareaRef.current?.focus()
+      chatTextareaRef.current?.setSelectionRange(next.cursor, next.cursor)
+    })
   }
 
   const scrollToChatMessage = React.useCallback((id: string) => {
@@ -170,25 +253,61 @@ export const Chat: React.FC<ChatProps> = ({
                 )}
               </MessageInfo>
               <ChatMessageBubble role={message.role}>
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm]}
-                  components={{
-                    table({ node: _node, children, ...props }) {
-                      return (
-                        <ChatTableScrollWrapper>
-                          <table {...props}>{children}</table>
-                        </ChatTableScrollWrapper>
-                      )
-                    },
-                  }}
-                >
-                  {message.content}
-                </ReactMarkdown>
+                {message.checkpoint ? (
+                  <CheckpointMessage data-testid="revert-entry">
+                    <CheckpointIcon aria-hidden="true">
+                      <FiRotateCcw />
+                    </CheckpointIcon>
+                    <CheckpointBody>
+                      <CheckpointLabel>{message.checkpoint.label}</CheckpointLabel>
+                      <CheckpointMeta>
+                        {message.checkpoint.artifactCount} artifact
+                        {message.checkpoint.artifactCount === 1 ? '' : 's'} ·{' '}
+                        {new Date(message.checkpoint.createdAt).toLocaleTimeString()}
+                        {message.checkpoint.restored ? ' · restored' : ''}
+                      </CheckpointMeta>
+                    </CheckpointBody>
+                    <CheckpointRevert
+                      type="button"
+                      title={`Revert artifacts to ${message.checkpoint.label}`}
+                      disabled={isLoading || message.checkpoint.restored}
+                      onClick={() => void revertToCheckpoint(message.checkpoint!.checkpointId)}
+                    >
+                      {message.checkpoint.restored ? 'Restored' : 'Revert'}
+                    </CheckpointRevert>
+                  </CheckpointMessage>
+                ) : message.harnessDetails ? (
+                  <HarnessMessageDetails data-testid="harness-details">
+                    <summary>{message.content}</summary>
+                    <pre>{message.harnessDetails}</pre>
+                  </HarnessMessageDetails>
+                ) : (
+                  <ReactMarkdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      table({ node: _node, children, ...props }) {
+                        return (
+                          <ChatTableScrollWrapper>
+                            <table {...props}>{children}</table>
+                          </ChatTableScrollWrapper>
+                        )
+                      },
+                    }}
+                  >
+                    {message.content}
+                  </ReactMarkdown>
+                )}
               </ChatMessageBubble>
               <MessageTools role={message.role}>
                 <IconButton
                   title="Copy message"
-                  onClick={() => void handleCopyMessage(message.content)}
+                  onClick={() =>
+                    void handleCopyMessage(
+                      message.harnessDetails
+                        ? `${message.content}\n\n${message.harnessDetails}`
+                        : message.content
+                    )
+                  }
                 >
                   <FiCopy />
                 </IconButton>
@@ -206,36 +325,102 @@ export const Chat: React.FC<ChatProps> = ({
           onScrollToMessage={scrollToChatMessage}
         />
       </ChatHistoryArea>
+      {!harness.enabled && (
+        <HarnessDisabledNotice role="status" data-testid="harness-disabled">
+          Harness mode is off. Mavis will answer directly without planning tasks or writing
+          artifacts.
+        </HarnessDisabledNotice>
+      )}
+      {harness.enabled && (
+        <HarnessProgressPanel role="status" aria-label="Harness task progress">
+          <HarnessProgressHeading>
+            <strong>Harness</strong>
+            <HarnessHeadingRight>
+              <span data-testid="harness-status">{harness.status.replace('_', ' ')}</span>
+              {(harness.status === 'running' || isLoading) && (
+                <HarnessStopButton
+                  type="button"
+                  title={isHarnessStopping ? 'Stopping the harness…' : 'Stop the harness'}
+                  aria-label="Stop the harness"
+                  disabled={isHarnessStopping}
+                  onClick={stopHarness}
+                >
+                  <FiSquare />
+                  <span>{isHarnessStopping ? 'Stopping' : 'Stop'}</span>
+                </HarnessStopButton>
+              )}
+            </HarnessHeadingRight>
+          </HarnessProgressHeading>
+          {harness.goal && <HarnessGoal>{harness.goal}</HarnessGoal>}
+          {harness.question && <HarnessQuestionText>{harness.question}</HarnessQuestionText>}
+          {harness.tasks.length > 0 && (
+            <HarnessTaskList>
+              {harness.tasks.map((task) => (
+                <li key={task.id}>
+                  <TaskStatusIcon $status={task.status} />
+                  <span>{task.title}</span>
+                  {task.steps.length > 0 && (
+                    <small>
+                      {task.steps
+                        .map((step) => `${stepStatusMark(step.status)} ${step.title}`)
+                        .join(' · ')}
+                    </small>
+                  )}
+                </li>
+              ))}
+            </HarnessTaskList>
+          )}
+        </HarnessProgressPanel>
+      )}
       <ChatInputArea expanded={isExpanded}>
         <ChatInputContainer>
           <ChatInputHeader>
-            <PromptPicker ref={promptPickerRef}>
+            <ArtifactPicker ref={artifactPickerRef}>
               <FlatIconButton
-                title="Prompt presets"
+                title="Session artifacts"
                 onClick={() => {
                   setModelPickerOpen(false)
-                  setPromptPickerOpen((isOpen) => !isOpen)
+                  setArtifactPickerOpen((isOpen) => !isOpen)
                 }}
               >
-                <TbPrompt />
-                <IconButtonLabel>Prompts ({selectedPromptIds.length})</IconButtonLabel>
+                <FiFileText />
+                <IconButtonLabel>Artifacts ({artifacts.length})</IconButtonLabel>
               </FlatIconButton>
 
-              {promptPickerOpen && (
-                <ModelDropdown>
-                  {availablePromptNotes.map((prompt) => (
-                    <ModelOption
-                      key={prompt.id}
-                      className={selectedPromptIds.includes(prompt.id) ? 'selected' : ''}
-                      onClick={() => void togglePrompt(prompt.id)}
-                    >
-                      <TbPrompt />
-                      <span>{prompt.title}</span>
+              {artifactPickerOpen && (
+                <ModelDropdown data-testid="artifacts-menu">
+                  <ArtifactMenuHeader>
+                    <strong>Session artifacts</strong>
+                    <span>{artifacts.length}</span>
+                  </ArtifactMenuHeader>
+                  {artifacts.length === 0 ? (
+                    <ModelOption as="span">
+                      <span>No artifacts in this session</span>
                     </ModelOption>
-                  ))}
+                  ) : (
+                    artifacts.map((artifact) => (
+                      <ArtifactOption
+                        key={artifact.path}
+                        type="button"
+                        title={`Show ${artifact.title} in the notes explorer`}
+                        onClick={() => {
+                          onShowArtifactNote?.(artifact.path)
+                          setArtifactPickerOpen(false)
+                        }}
+                      >
+                        <FiFileText aria-hidden="true" />
+                        <span className="artifact-title">{artifact.title}</span>
+                      </ArtifactOption>
+                    ))
+                  )}
+                  <ArtifactMenuFooter>
+                    <button type="button" onClick={() => void refreshArtifacts()}>
+                      Refresh
+                    </button>
+                  </ArtifactMenuFooter>
                 </ModelDropdown>
               )}
-            </PromptPicker>
+            </ArtifactPicker>
             <ModelPicker ref={modelPickerRef}>
               <FlatIconButton
                 style={{ margin: '0px !important' }}
@@ -267,33 +452,131 @@ export const Chat: React.FC<ChatProps> = ({
             </ModelPicker>
             <ChatInfo>Notes: {notesCount}</ChatInfo>
           </ChatInputHeader>
-          <TextareaWrapper>
+          <TextareaWrapper ref={textareaWrapperRef}>
+            {skillToken && (
+              <SkillAutocomplete role="listbox" aria-label="AI Skills suggestions">
+                <SkillAutocompleteHeading>
+                  AI Skills matching /{skillToken.query}
+                </SkillAutocompleteHeading>
+                {matchingSkills.length > 0 ? (
+                  matchingSkills.map((skill, index) => (
+                    <SkillSuggestion
+                      key={skill.slug}
+                      type="button"
+                      role="option"
+                      aria-selected={index === activeSkillIndex}
+                      onMouseDown={(event) => event.preventDefault()}
+                      onClick={() => applySkillReference(skill)}
+                    >
+                      <strong>/{skill.slug}</strong>
+                      <span>{skill.title}</span>
+                      {skill.description && <small>{skill.description}</small>}
+                    </SkillSuggestion>
+                  ))
+                ) : (
+                  <SkillAutocompleteEmpty>No matching AI Skills</SkillAutocompleteEmpty>
+                )}
+              </SkillAutocomplete>
+            )}
             <ChatTextarea
+              ref={chatTextareaRef}
               expanded={isExpanded}
               value={prompt}
-              placeholder="Ask Mavis..."
+              placeholder="Ask Mavis...  (type / for AI Skills)"
               disabled={isLoading}
-              onChange={(event) => setPrompt(event.target.value)}
+              onChange={(event) => {
+                setPrompt(event.target.value)
+                updateSkillToken(event.target.value, event.target.selectionStart)
+              }}
               onKeyDown={(event) => {
+                if (skillToken && matchingSkills.length > 0) {
+                  if (event.key === 'ArrowDown') {
+                    event.preventDefault()
+                    setActiveSkillIndex((index) => (index + 1) % matchingSkills.length)
+                    return
+                  }
+
+                  if (event.key === 'ArrowUp') {
+                    event.preventDefault()
+                    setActiveSkillIndex((index) =>
+                      index === 0 ? matchingSkills.length - 1 : index - 1
+                    )
+                    return
+                  }
+
+                  if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey)) {
+                    event.preventDefault()
+                    applySkillReference(matchingSkills[activeSkillIndex] || matchingSkills[0])
+                    return
+                  }
+                }
+
+                if (event.key === 'Escape') {
+                  setSkillToken(null)
+                  return
+                }
+
                 if (event.key === 'Enter' && !event.shiftKey) {
                   event.preventDefault()
+                  setSkillToken(null)
                   void sendPrompt()
                 }
               }}
             />
             <ChatActions>
-              <IconButton title="Summarize History" onClick={() => void summarizeHistory()}>
-                <MdOutlineSummarize />
-              </IconButton>
-              <IconButton title="Include chat history in prompts">
-                <MdHistoryToggleOff
-                  color={includeHistory ? 'var(--mavis-brand)' : 'var(--mavis-muted)'}
-                  onClick={() => setIncludeHistory(!includeHistory)}
-                />
-              </IconButton>
-              <IconButton title="Clear chat history" onClick={() => handleClearMessages()}>
-                <TbMessagesOff />
-              </IconButton>
+              <ChatToolsPicker ref={chatToolsRef}>
+                <IconButton
+                  title="Chat options"
+                  aria-label="Chat options"
+                  aria-expanded={chatToolsOpen}
+                  onClick={() => setChatToolsOpen((open) => !open)}
+                >
+                  <FiMoreHorizontal />
+                </IconButton>
+                {chatToolsOpen && (
+                  <ChatToolsMenu role="menu" aria-label="Chat options">
+                    <button type="button" role="menuitem" onClick={handleSummarizeHistory}>
+                      <MdOutlineSummarize />
+                      Summarize chat
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void handleCopyAll()}
+                      disabled={messages.length === 0}
+                    >
+                      <FiCopy />
+                      Copy all
+                      <span>{messages.length}</span>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitemcheckbox"
+                      aria-checked={includeHistory}
+                      onClick={() => setIncludeHistory(!includeHistory)}
+                    >
+                      <MdHistoryToggleOff />
+                      Include history
+                      <span>{includeHistory ? 'On' : 'Off'}</span>
+                    </button>
+                    <button type="button" role="menuitem" onClick={handleClearMessages}>
+                      <TbMessagesOff />
+                      Clear chat
+                    </button>
+                  </ChatToolsMenu>
+                )}
+              </ChatToolsPicker>
+              <HarnessToggleButton
+                $enabled={harness.enabled}
+                data-harness-enabled={harness.enabled}
+                title={harness.enabled ? 'Disable harness mode' : 'Enable harness mode'}
+                aria-label={harness.enabled ? 'Disable harness mode' : 'Enable harness mode'}
+                aria-pressed={harness.enabled}
+                disabled={isLoading}
+                onClick={() => void handleToggleHarness()}
+              >
+                <FiPackage />
+              </HarnessToggleButton>
               <IconButton
                 title={isExpanded ? 'Collapse' : 'Expand'}
                 onClick={() => setIsExpanded((old) => !old)}
@@ -448,6 +731,68 @@ const MessageInfo = styled.div<{ role: string }>`
   white-space: nowrap;
 `
 
+const SkillAutocomplete = styled.div`
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(100% + 6px);
+  z-index: 40;
+  display: flex;
+  max-height: 260px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 5px;
+  overflow-y: auto;
+  border: 1px solid var(--mavis-brand-border);
+  border-radius: 9px;
+  background: var(--mavis-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+`
+
+const SkillAutocompleteHeading = styled.div`
+  padding: 2px 8px 4px;
+  color: var(--mavis-muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+`
+
+const SkillAutocompleteEmpty = styled.div`
+  padding: 8px;
+  color: var(--mavis-muted);
+  font-size: 11px;
+`
+
+const SkillSuggestion = styled.button`
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--mavis-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+
+  strong {
+    color: var(--mavis-brand);
+  }
+
+  small {
+    grid-column: 1 / -1;
+    color: var(--mavis-muted);
+    font-size: 10px;
+  }
+
+  &:hover,
+  &[aria-selected='true'] {
+    background: var(--mavis-brand-soft);
+  }
+`
+
 const TextareaWrapper = styled.div`
   position: relative;
   width: 100%;
@@ -479,6 +824,66 @@ const ChatActions = styled.div`
   flex-direction: row;
   gap: 2px;
   z-index: 2;
+`
+
+const ChatToolsPicker = styled.div`
+  position: relative;
+`
+
+const ChatToolsMenu = styled.div`
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 7px);
+  z-index: 40;
+  display: flex;
+  width: 190px;
+  flex-direction: column;
+  gap: 3px;
+  padding: 5px;
+  border: 1px solid var(--mavis-brand-border);
+  border-radius: 9px;
+  background: var(--mavis-surface);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.16);
+
+  button {
+    display: flex;
+    min-height: 34px;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 8px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--mavis-text);
+    font: inherit;
+    font-size: 11px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  button:hover:not(:disabled),
+  button[aria-checked='true'] {
+    background: var(--mavis-brand-soft);
+  }
+
+  button:disabled {
+    color: var(--mavis-disabled);
+    cursor: default;
+  }
+
+  button > span {
+    margin-left: auto;
+    color: var(--mavis-muted);
+    font-size: 10px;
+  }
+`
+
+const HarnessToggleButton = styled(IconButton)<{ $enabled: boolean }>`
+  background: ${({ $enabled }) => ($enabled ? 'var(--mavis-brand-soft)' : 'transparent')};
+
+  && svg {
+    color: ${({ $enabled }) => ($enabled ? 'var(--mavis-brand)' : 'var(--mavis-muted)')} !important;
+  }
 `
 
 const ChatContainer = styled.div`
@@ -883,6 +1288,303 @@ const ChatMessageBubble = styled.div<{ role: string }>`
 
   img {
     max-width: 45vw;
+  }
+`
+
+const stepStatusMark = (status: 'pending' | 'in_progress' | 'done') =>
+  status === 'done' ? '✓' : status === 'in_progress' ? '▸' : '○'
+
+const ArtifactPicker = styled.div`
+  position: relative;
+  display: flex;
+  align-items: center;
+`
+
+const ArtifactMenuHeader = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 8px 6px;
+  color: var(--mavis-muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+`
+
+const ArtifactOption = styled.button`
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--mavis-text);
+  cursor: pointer;
+  font-size: 11px;
+  text-align: left;
+
+  svg {
+    flex: 0 0 auto;
+    width: 13px;
+    height: 13px;
+    color: var(--mavis-brand);
+  }
+
+  &:hover {
+    background: var(--mavis-secondary-bg-hover);
+  }
+
+  .artifact-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+`
+
+const ArtifactMenuFooter = styled.div`
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px 8px 2px;
+  border-top: 1px solid var(--mavis-brand-border);
+
+  button {
+    border: 0;
+    background: transparent;
+    color: var(--mavis-brand);
+    cursor: pointer;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+`
+
+const HarnessMessageDetails = styled.details`
+  margin: 0;
+
+  summary {
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--mavis-brand);
+  }
+
+  pre {
+    max-height: 320px;
+    margin: 6px 0 0;
+    padding: 8px;
+    border-radius: 8px;
+    background: var(--mavis-code-block);
+    color: var(--mavis-text-secondary);
+    font-size: 10px;
+    line-height: 1.5;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+`
+
+const HarnessDisabledNotice = styled.div`
+  margin: 6px 8px;
+  padding: 6px 10px;
+  border: 1px dashed var(--mavis-border-strong);
+  border-radius: 10px;
+  color: var(--mavis-muted);
+  font-size: 11px;
+  line-height: 1.5;
+`
+
+const HarnessProgressPanel = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--mavis-brand-border);
+  border-radius: 10px;
+  background: var(--mavis-brand-soft);
+  color: var(--mavis-text-secondary);
+  font-size: 11px;
+`
+
+const HarnessProgressHeading = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--mavis-brand);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+`
+
+const HarnessHeadingRight = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+`
+
+const HarnessStopButton = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border: 1px solid var(--mavis-danger-border, #fecaca);
+  border-radius: 999px;
+  background: var(--mavis-danger-background, #fff1f2);
+  color: var(--mavis-danger);
+  cursor: pointer;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+
+  svg {
+    width: 10px;
+    height: 10px;
+    fill: currentColor;
+  }
+
+  &:hover:not(:disabled) {
+    border-color: var(--mavis-danger);
+  }
+
+  &:disabled {
+    cursor: progress;
+    opacity: 0.7;
+  }
+`
+
+const HarnessGoal = styled.p`
+  margin: 0;
+  color: var(--mavis-text);
+  font-size: 11px;
+  font-weight: 600;
+`
+
+const HarnessQuestionText = styled.p`
+  margin: 0;
+  padding: 6px 8px;
+  border-left: 3px solid var(--mavis-brand);
+  border-radius: 6px;
+  background: var(--mavis-panel);
+  color: var(--mavis-text);
+  font-size: 12px;
+  line-height: 1.5;
+`
+
+const HarnessTaskList = styled.ul`
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  small {
+    flex-basis: 100%;
+    padding-left: 20px;
+    color: var(--mavis-muted);
+    font-size: 10px;
+  }
+`
+
+const TaskStatusIcon = styled.span<{ $status: 'pending' | 'in_progress' | 'done' }>`
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  border-radius: 50%;
+  border: 2px solid
+    ${({ $status }) =>
+      $status === 'done'
+        ? 'var(--mavis-success)'
+        : $status === 'in_progress'
+        ? 'var(--mavis-brand)'
+        : 'var(--mavis-border-strong)'};
+  background: ${({ $status }) => ($status === 'done' ? 'var(--mavis-success)' : 'transparent')};
+`
+
+const CheckpointMessage = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+  padding: 6px 10px;
+  border: 1px dashed var(--mavis-border-strong);
+  border-radius: 10px;
+  background: var(--mavis-surface);
+  color: var(--mavis-text-secondary);
+  font-size: 11px;
+`
+
+const CheckpointIcon = styled.span`
+  display: flex;
+  align-items: center;
+  color: var(--mavis-brand);
+
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+`
+
+const CheckpointBody = styled.div`
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+`
+
+const CheckpointLabel = styled.span`
+  overflow: hidden;
+  color: var(--mavis-text);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`
+
+const CheckpointMeta = styled.small`
+  color: var(--mavis-muted);
+  font-size: 10px;
+`
+
+const CheckpointRevert = styled.button`
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border: 1px solid var(--mavis-brand-border);
+  border-radius: 999px;
+  background: var(--mavis-brand-soft);
+  color: var(--mavis-brand);
+  cursor: pointer;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+
+  &:hover:not(:disabled) {
+    border-color: var(--mavis-brand);
+  }
+
+  &:disabled {
+    background: transparent;
+    color: var(--mavis-muted);
+    cursor: not-allowed;
   }
 `
 

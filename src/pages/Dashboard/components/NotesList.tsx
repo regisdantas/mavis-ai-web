@@ -49,6 +49,7 @@ export const NotesList: React.FC<NotesListProps> = ({
       {entries.map((entry, index) => (
         <div
           key={entry.id}
+          data-note-id={entry.id}
           onMouseEnter={() => onHoverCard(entry.id)}
           onMouseLeave={() => onHoverCard(null)}
         >

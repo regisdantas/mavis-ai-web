@@ -1,6 +1,6 @@
 import React from 'react'
 
-import { FiArchive, FiEye, FiStar, FiTrash2, FiType } from 'react-icons/fi'
+import { FiArchive, FiEye, FiFileText, FiStar, FiTrash2, FiType, FiZap } from 'react-icons/fi'
 import { PiExcludeDuotone } from 'react-icons/pi'
 import { TbPrompt } from 'react-icons/tb'
 import { BsJournalBookmark } from 'react-icons/bs'
@@ -9,6 +9,14 @@ import { getTags } from '../../../utils'
 import { TagItem } from '../components/ExplorerSideBar'
 import { IEntry } from './useEntries'
 import { getSearchableNoteText, matchesNoteSearch } from '../utils/noteSearch'
+import {
+  AI_INSTRUCTIONS_TAG,
+  AI_SKILLS_TAG,
+  ARTIFACTS_TAG,
+  isAIInstructionsTag,
+  isAISkillsTag,
+  isHarnessSessionTag,
+} from '../utils/cardUtils'
 
 export function useEntryFilter(entries: IEntry[]) {
   const [searchContent, setSearchContent] = React.useState('')
@@ -21,7 +29,9 @@ export function useEntryFilter(entries: IEntry[]) {
       { name: 'favorite', icon: FiStar, system: true, position: 'top' },
       { name: 'journal', icon: BsJournalBookmark, system: true, position: 'top' },
       { name: 'templates', icon: FiType, system: true, position: 'top' },
-      { name: 'prompts', icon: TbPrompt, system: true, position: 'top' },
+      { name: AI_INSTRUCTIONS_TAG, icon: TbPrompt, system: true, position: 'top' },
+      { name: AI_SKILLS_TAG, icon: FiZap, system: true, position: 'top' },
+      { name: ARTIFACTS_TAG, icon: FiFileText, system: true, position: 'top' },
       { name: 'other', icon: PiExcludeDuotone, system: true, position: 'top' },
       { name: 'archive', icon: FiArchive, system: true, position: 'bottom' },
       { name: 'trash', icon: FiTrash2, system: true, position: 'bottom' },
@@ -34,13 +44,21 @@ export function useEntryFilter(entries: IEntry[]) {
   const availableTags = React.useMemo(
     () =>
       Array.from(new Set(entries.flatMap((entry) => getTags(entry.content))))
-        .filter((tag) => !systemTagNames.includes(tag))
+        // session tags are internal: they belong to the note, not to the collection list
+        .filter(
+          (tag) =>
+            !systemTagNames.includes(tag) &&
+            !isHarnessSessionTag(tag) &&
+            !isAIInstructionsTag(tag) &&
+            !isAISkillsTag(tag)
+        )
         .sort(),
     [entries, systemTagNames]
   )
 
   const pickerTags = React.useMemo(
-    () => Array.from(new Set(['journal', 'templates', 'prompts', ...availableTags])).sort(),
+    () =>
+      Array.from(new Set(['journal', 'templates', AI_INSTRUCTIONS_TAG, ...availableTags])).sort(),
     [availableTags]
   )
 
@@ -50,7 +68,9 @@ export function useEntryFilter(entries: IEntry[]) {
       const isTrashed = tags.includes('trash')
       const isArchived = tags.includes('archive')
       const isTemplate = tags.includes('templates')
-      const isPrompt = tags.includes('prompts')
+      const isAIInstruction = tags.some(isAIInstructionsTag)
+      const isAISkill = tags.some(isAISkillsTag)
+      const isArtifact = tags.includes(ARTIFACTS_TAG)
 
       if (searchContent.trim() !== '') {
         return matchesNoteSearch(
@@ -76,12 +96,28 @@ export function useEntryFilter(entries: IEntry[]) {
         return isTemplate && !isTrashed && !isArchived
       }
 
-      if (selectedTag === 'prompts') {
-        return isPrompt && !isTrashed && !isArchived
+      if (selectedTag === AI_INSTRUCTIONS_TAG) {
+        return isAIInstruction && !isTrashed && !isArchived
+      }
+
+      if (selectedTag === AI_SKILLS_TAG) {
+        return isAISkill && !isTrashed && !isArchived
+      }
+
+      if (selectedTag === ARTIFACTS_TAG) {
+        return isArtifact && !isTrashed && !isArchived
       }
 
       if (selectedTag === 'other') {
-        return !isTrashed && !isArchived && !isTemplate && !isPrompt && !tags.includes('journal')
+        return (
+          !isTrashed &&
+          !isArchived &&
+          !isTemplate &&
+          !isAIInstruction &&
+          !isAISkill &&
+          !isArtifact &&
+          !tags.includes('journal')
+        )
       }
 
       if (selectedTag === 'archive') {
@@ -92,7 +128,15 @@ export function useEntryFilter(entries: IEntry[]) {
         return isTrashed
       }
 
-      return tags.includes(selectedTag) && !isTrashed && !isArchived && !isTemplate && !isPrompt
+      return (
+        tags.includes(selectedTag) &&
+        !isTrashed &&
+        !isArchived &&
+        !isTemplate &&
+        !isAIInstruction &&
+        !isAISkill &&
+        !isArtifact
+      )
     },
     [fuzzySearchEnabled, searchContent, selectedTag]
   )

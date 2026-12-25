@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom'
 import { IoMdAddCircleOutline } from 'react-icons/io'
 import { FiTag } from 'react-icons/fi'
 import { SearchHighlight } from '../SearchHighlight'
+import { isHarnessSessionTag } from '../../utils/cardUtils'
 
 interface CardTagsProps {
   date: string
@@ -78,15 +79,32 @@ const CardTags: React.FC<CardTagsProps> = ({
         onChange={(e) => onDateChange(e.target.value)}
       />
 
-      {tags.map((tag) => (
-        <TagChip key={tag} type="button" disabled={readOnly} onClick={() => toggleTag(tag)}>
-          <SearchHighlight
-            text={formatTag(tag)}
-            query={searchContent}
-            fuzzySearchEnabled={fuzzySearchEnabled}
-          />
-        </TagChip>
-      ))}
+      {tags.map((tag) => {
+        // the harness session tag is shown on the note but is not a user-editable tag
+        const isSessionTag = isHarnessSessionTag(tag)
+
+        return (
+          <TagChip
+            key={tag}
+            type="button"
+            disabled={readOnly || isSessionTag}
+            $system={isSessionTag}
+            title={isSessionTag ? 'Harness session tag' : undefined}
+            aria-label={isSessionTag ? `Harness session tag ${formatTag(tag)}` : undefined}
+            onClick={() => {
+              if (!isSessionTag) {
+                toggleTag(tag)
+              }
+            }}
+          >
+            <SearchHighlight
+              text={formatTag(tag)}
+              query={searchContent}
+              fuzzySearchEnabled={fuzzySearchEnabled}
+            />
+          </TagChip>
+        )
+      })}
 
       <TagPicker ref={tagPickerRef}>
         {!readOnly && (
@@ -198,7 +216,7 @@ const DateChip = styled.span<{ $disabled: boolean }>`
   transition: 0.2s;
 `
 
-const TagChip = styled.button`
+const TagChip = styled.button<{ $system?: boolean }>`
   display: flex;
   align-items: center;
 
@@ -208,7 +226,7 @@ const TagChip = styled.button`
   border-radius: 999px;
 
   background: var(--mavis-brand-soft);
-  color: var(--mavis-text);
+  color: ${({ $system }) => ($system ? 'var(--mavis-brand)' : 'var(--mavis-text)')};
 
   font: inherit;
   font-size: 11px;
@@ -223,8 +241,9 @@ const TagChip = styled.button`
   }
 
   &:disabled {
-    background: var(--mavis-surface-hover);
-    color: var(--mavis-disabled);
+    background: ${({ $system }) =>
+      $system ? 'var(--mavis-brand-soft)' : 'var(--mavis-surface-hover)'};
+    color: ${({ $system }) => ($system ? 'var(--mavis-brand)' : 'var(--mavis-disabled)')};
     cursor: default;
   }
 `
