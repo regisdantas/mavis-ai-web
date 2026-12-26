@@ -23,6 +23,18 @@ import { ChatSideBar } from './components/ChatSideBar'
 import { ChatAiProvider } from './context/ChatAiContext'
 import { createFirestoreHarnessStorage } from '../../services/firestoreHarnessStorage'
 import { ARTIFACTS_TAG } from './utils/cardUtils'
+import {
+  EXPLORER_WIDTH_DEFAULTS,
+  EXPLORER_WIDTH_KEY,
+  EXPLORER_WIDTH_LIMITS,
+  NOTES_SHARE_DEFAULTS,
+  NOTES_SHARE_KEY,
+  NOTES_SHARE_LIMITS,
+  NOTES_SHARE_STEP,
+  clamp,
+  readStoredNumber,
+  writeStoredNumber,
+} from './utils/panelLayout'
 import { useNoteAI } from './hooks/useNoteAI'
 
 interface DashboardProps {
@@ -169,6 +181,120 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
   const [chatSessionsExpanded, setChatSessionsExpanded] = React.useState(false)
   const [activeMobileView, setActiveMobileView] = React.useState<'notes' | 'chat'>('notes')
   const [notesLocked, setNotesLocked] = React.useState(false)
+  const [explorerWidth, setExplorerWidth] = React.useState(() =>
+    readStoredNumber(
+      EXPLORER_WIDTH_KEY,
+      EXPLORER_WIDTH_DEFAULTS.expanded,
+      EXPLORER_WIDTH_LIMITS.min,
+      EXPLORER_WIDTH_LIMITS.max
+    )
+  )
+  const [notesShare, setNotesShare] = React.useState(() =>
+    readStoredNumber(
+      NOTES_SHARE_KEY,
+      NOTES_SHARE_DEFAULTS,
+      NOTES_SHARE_LIMITS.min,
+      NOTES_SHARE_LIMITS.max
+    )
+  )
+  const [panelsResizing, setPanelsResizing] = React.useState(false)
+  const panelResizeStartRef = React.useRef<{
+    startX: number
+    startNotesWidth: number
+    totalWidth: number
+  } | null>(null)
+
+  const handleExplorerWidthChange = React.useCallback((width: number) => {
+    setExplorerWidth(width)
+    writeStoredNumber(EXPLORER_WIDTH_KEY, width)
+  }, [])
+
+  const startPanelResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (window.innerWidth <= 768 || notesMinimized || chatMinimized) {
+      return
+    }
+
+    const notesWidth = notesPanelRef.current?.getBoundingClientRect().width || 0
+    const chatWidth = chatPanelRef.current?.getBoundingClientRect().width || 0
+    const totalWidth = notesWidth + chatWidth
+
+    if (!totalWidth) {
+      return
+    }
+
+    event.preventDefault()
+    panelResizeStartRef.current = {
+      startX: event.clientX,
+      startNotesWidth: notesWidth,
+      totalWidth,
+    }
+    setPanelsResizing(true)
+  }
+
+  const handlePanelResizeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const change =
+      event.key === 'ArrowRight'
+        ? NOTES_SHARE_STEP
+        : event.key === 'ArrowLeft'
+        ? -NOTES_SHARE_STEP
+        : 0
+
+    if (!change) {
+      return
+    }
+
+    event.preventDefault()
+    setNotesShare((current) =>
+      clamp(current + change, NOTES_SHARE_LIMITS.min, NOTES_SHARE_LIMITS.max)
+    )
+  }
+
+  React.useEffect(() => {
+    writeStoredNumber(NOTES_SHARE_KEY, notesShare)
+  }, [notesShare])
+
+  React.useEffect(() => {
+    if (!panelsResizing) {
+      return
+    }
+
+    const start = panelResizeStartRef.current
+    if (!start) {
+      return
+    }
+
+    const previousCursor = document.body.style.cursor
+    const previousUserSelect = document.body.style.userSelect
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+
+    const handlePointerMove = (event: PointerEvent) => {
+      const requestedNotesWidth = start.startNotesWidth + event.clientX - start.startX
+      setNotesShare(
+        clamp(
+          requestedNotesWidth / start.totalWidth,
+          NOTES_SHARE_LIMITS.min,
+          NOTES_SHARE_LIMITS.max
+        )
+      )
+    }
+    const finishResize = () => {
+      panelResizeStartRef.current = null
+      setPanelsResizing(false)
+    }
+
+    window.addEventListener('pointermove', handlePointerMove)
+    window.addEventListener('pointerup', finishResize)
+    window.addEventListener('pointercancel', finishResize)
+
+    return () => {
+      document.body.style.cursor = previousCursor
+      document.body.style.userSelect = previousUserSelect
+      window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerup', finishResize)
+      window.removeEventListener('pointercancel', finishResize)
+    }
+  }, [panelsResizing])
 
   const toggleNotesLock = () => {
     if (!notesLocked) {
@@ -816,11 +942,14 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
               onEmptyTrash={handleEmptyTrash}
               actionsLocked={notesLocked}
               tagPreferencesLoading={!tagPreferencesLoaded}
+              sidebarWidth={explorerWidth}
+              onSidebarWidthChange={handleExplorerWidthChange}
             />
             <NotesPanel
               ref={notesPanelRef}
               minimized={notesMinimized}
               otherMinimized={chatMinimized}
+              $share={notesShare}
             >
               {!notesMinimized && (
                 <NotesList
@@ -844,8 +973,27 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
                 />
               )}
             </NotesPanel>
+            {!notesMinimized && !chatMinimized && (
+              <PanelResizeHandle
+                role="separator"
+                aria-label="Resize notes and AI chat panels"
+                aria-orientation="vertical"
+                aria-valuemin={Math.round(NOTES_SHARE_LIMITS.min * 100)}
+                aria-valuemax={Math.round(NOTES_SHARE_LIMITS.max * 100)}
+                aria-valuenow={Math.round(notesShare * 100)}
+                tabIndex={0}
+                $dragging={panelsResizing}
+                onPointerDown={startPanelResize}
+                onKeyDown={handlePanelResizeKeyDown}
+              />
+            )}
           </NotesView>
-          <ChatView role="region" aria-label="AI sessions" $minimized={chatMinimized}>
+          <ChatView
+            role="region"
+            aria-label="AI sessions"
+            $minimized={chatMinimized}
+            $share={1 - notesShare}
+          >
             <ChatPanel ref={chatPanelRef} minimized={chatMinimized} otherMinimized={notesMinimized}>
               <Chat
                 uid={user?.uid || ''}
@@ -925,10 +1073,41 @@ const NotesView = styled.div`
   }
 `
 
-const ChatView = styled.div<{ $minimized: boolean }>`
+const PanelResizeHandle = styled.div<{ $dragging: boolean }>`
+  display: flex;
+  width: 10px;
+  flex: 0 0 10px;
+  align-items: stretch;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+
+  &::after {
+    width: 2px;
+    background: ${({ $dragging }) =>
+      $dragging ? 'var(--mavis-brand)' : 'var(--mavis-brand-border)'};
+    content: '';
+    transition: background 0.15s ease;
+  }
+
+  &:hover::after,
+  &:focus-visible::after {
+    background: var(--mavis-brand);
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  @media (max-width: 768px) {
+    display: none;
+  }
+`
+
+const ChatView = styled.div<{ $minimized: boolean; $share: number }>`
   position: relative;
   display: flex;
-  flex: ${({ $minimized }) => ($minimized ? '0 0 60px' : '1 1 60px')};
+  flex: ${({ $minimized, $share }) => ($minimized ? '0 0 60px' : `${$share} 1 0`)};
   width: ${({ $minimized }) => ($minimized ? '60px' : 'auto')};
   min-width: 0;
   max-width: ${({ $minimized }) => ($minimized ? '60px' : '1084px')};
@@ -966,8 +1145,8 @@ const ChatPanel = styled.div<{ minimized: boolean; otherMinimized: boolean }>`
   }
 `
 
-const NotesPanel = styled.div<{ minimized: boolean; otherMinimized: boolean }>`
-  flex: ${({ minimized }) => (minimized ? '0 0 0' : '1.5')};
+const NotesPanel = styled.div<{ minimized: boolean; otherMinimized: boolean; $share: number }>`
+  flex: ${({ minimized, $share }) => (minimized ? '0 0 0' : `${$share} 1 0`)};
   width: ${({ minimized }) => (minimized ? '0' : 'auto')};
   min-width: 0;
   max-width: 1324px;

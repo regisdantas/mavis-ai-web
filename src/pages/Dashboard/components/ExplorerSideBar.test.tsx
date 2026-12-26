@@ -9,6 +9,12 @@ const systemTags = [
   { name: 'trash', icon: FiTrash2, system: true, position: 'bottom' },
 ]
 
+const firePointerEvent = (target: Element | Window, type: string, clientX: number) => {
+  const event = new Event(type, { bubbles: true })
+  Object.defineProperty(event, 'clientX', { value: clientX })
+  fireEvent(target, event)
+}
+
 const renderExplorer = (props: Partial<React.ComponentProps<typeof ExplorerSideBar>> = {}) =>
   render(
     <ExplorerSideBar
@@ -86,7 +92,9 @@ describe('ExplorerSideBar fixed-tag menus', () => {
 
     const pinnedTag = screen.getByTitle('Pinned')
     const trashTag = screen.getByTitle('trash')
-    const divider = screen.getByRole('separator')
+    const divider = screen
+      .getAllByRole('separator')
+      .find((element) => element.getAttribute('aria-label') === null) as HTMLElement
     const unpinnedTag = screen.getByTitle('Unpinned')
 
     expect(screen.getByText('Locations')).toBeTruthy()
@@ -159,5 +167,44 @@ describe('ExplorerSideBar fixed-tag menus', () => {
         value: originalWidth,
       })
     }
+  })
+
+  it('resizes the sidebar while dragging its edge handle', () => {
+    const onSidebarWidthChange = jest.fn()
+    renderExplorer({ sidebarWidth: 200, onSidebarWidthChange })
+
+    const handle = screen.getByRole('separator', { name: 'Resize explorer sidebar' })
+    expect(handle.getAttribute('aria-valuenow')).toBe('200')
+
+    firePointerEvent(handle, 'pointerdown', 500)
+    firePointerEvent(window, 'pointermove', 540)
+
+    expect(onSidebarWidthChange).toHaveBeenCalledWith(240)
+
+    firePointerEvent(window, 'pointerup', 540)
+  })
+
+  it('resizes the sidebar with keyboard controls and clamps to its limits', () => {
+    const onSidebarWidthChange = jest.fn()
+    renderExplorer({ sidebarWidth: 200, onSidebarWidthChange })
+
+    const handle = screen.getByRole('separator', { name: 'Resize explorer sidebar' })
+
+    fireEvent.keyDown(handle, { key: 'ArrowRight' })
+    expect(onSidebarWidthChange).toHaveBeenLastCalledWith(216)
+
+    onSidebarWidthChange.mockClear()
+    renderExplorer({ sidebarWidth: 360, onSidebarWidthChange })
+    fireEvent.keyDown(screen.getAllByRole('separator', { name: 'Resize explorer sidebar' })[1], {
+      key: 'ArrowRight',
+    })
+
+    expect(onSidebarWidthChange).toHaveBeenLastCalledWith(360)
+  })
+
+  it('hides the resize handle while the explorer is collapsed', () => {
+    renderExplorer({ explorerExpanded: false })
+
+    expect(screen.queryByRole('separator', { name: 'Resize explorer sidebar' })).toBeNull()
   })
 })

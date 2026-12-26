@@ -6,6 +6,15 @@ import { IconType } from 'react-icons'
 import styled from 'styled-components'
 import { FaRegNoteSticky } from 'react-icons/fa6'
 import { formatTag } from '../utils/cardUtils'
+import {
+  EXPLORER_WIDTH_DEFAULTS,
+  EXPLORER_WIDTH_KEY,
+  EXPLORER_WIDTH_LIMITS,
+  EXPLORER_WIDTH_STEP,
+  clamp,
+  readStoredNumber,
+  writeStoredNumber,
+} from '../utils/panelLayout'
 
 export type TagItem = {
   name: string
@@ -38,6 +47,8 @@ interface ExplorerSideBarProps {
   onEmptyTrash: () => Promise<void>
   actionsLocked?: boolean
   tagPreferencesLoading?: boolean
+  sidebarWidth?: number
+  onSidebarWidthChange?: (width: number) => void
 }
 export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
   systemTags,
@@ -63,10 +74,35 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
   onEmptyTrash,
   actionsLocked = false,
   tagPreferencesLoading = false,
+  sidebarWidth: controlledSidebarWidth,
+  onSidebarWidthChange,
 }) => {
   const [openMenuTag, setOpenMenuTag] = React.useState<string | null>(null)
   const [editingTag, setEditingTag] = React.useState<string | null>(null)
   const [editedName, setEditedName] = React.useState('')
+  const [localSidebarWidth, setLocalSidebarWidth] = React.useState(() =>
+    readStoredNumber(
+      EXPLORER_WIDTH_KEY,
+      EXPLORER_WIDTH_DEFAULTS.expanded,
+      EXPLORER_WIDTH_LIMITS.min,
+      EXPLORER_WIDTH_LIMITS.max
+    )
+  )
+  const sidebarWidth = controlledSidebarWidth ?? localSidebarWidth
+  const [sidebarResizing, setSidebarResizing] = React.useState(false)
+  const sidebarResizeStartRef = React.useRef<{ startX: number; startWidth: number } | null>(null)
+  const updateSidebarWidth = React.useCallback(
+    (width: number) => {
+      if (onSidebarWidthChange) {
+        onSidebarWidthChange(width)
+        return
+      }
+
+      setLocalSidebarWidth(width)
+      writeStoredNumber(EXPLORER_WIDTH_KEY, width)
+    },
+    [onSidebarWidthChange]
+  )
   const [menuPosition, setMenuPosition] = React.useState<{ top: number; right: number } | null>(
     null
   )
@@ -78,6 +114,77 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
     setOpenMenuTag(null)
     setEditingTag(null)
   }, [])
+
+  const startSidebarResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (window.innerWidth <= 768 || !explorerExpanded) {
+      return
+    }
+
+    event.preventDefault()
+    event.stopPropagation()
+    sidebarResizeStartRef.current = { startX: event.clientX, startWidth: sidebarWidth }
+    setSidebarResizing(true)
+  }
+
+  const handleSidebarResizeKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const change =
+      event.key === 'ArrowRight'
+        ? EXPLORER_WIDTH_STEP
+        : event.key === 'ArrowLeft'
+        ? -EXPLORER_WIDTH_STEP
+        : 0
+
+    if (!change) {
+      return
+    }
+
+    event.preventDefault()
+    updateSidebarWidth(
+      clamp(sidebarWidth + change, EXPLORER_WIDTH_LIMITS.min, EXPLORER_WIDTH_LIMITS.max)
+    )
+  }
+
+  React.useEffect(() => {
+    if (!sidebarResizing) {
+      return
+    }
+
+    const start = sidebarResizeStartRef.current
+    if (!start) {
+      return
+    }
+
+    const previousCursor = document.body.style.cursor
+    const previousUserSelect = document.body.style.userSelect
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+
+    const handlePointerMove = (event: PointerEvent) => {
+      updateSidebarWidth(
+        clamp(
+          start.startWidth + (event.clientX - start.startX),
+          EXPLORER_WIDTH_LIMITS.min,
+          EXPLORER_WIDTH_LIMITS.max
+        )
+      )
+    }
+    const finishResize = () => {
+      sidebarResizeStartRef.current = null
+      setSidebarResizing(false)
+    }
+
+    window.addEventListener('pointermove', handlePointerMove)
+    window.addEventListener('pointerup', finishResize)
+    window.addEventListener('pointercancel', finishResize)
+
+    return () => {
+      document.body.style.cursor = previousCursor
+      document.body.style.userSelect = previousUserSelect
+      window.removeEventListener('pointermove', handlePointerMove)
+      window.removeEventListener('pointerup', finishResize)
+      window.removeEventListener('pointercancel', finishResize)
+    }
+  }, [sidebarResizing, updateSidebarWidth])
 
   React.useEffect(() => {
     const handleMouseDown = (event: MouseEvent) => {
@@ -415,7 +522,20 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
   const unpinnedCustomTags = customTags.filter((tag) => unpinnedTags.includes(tag))
 
   return (
-    <Container ref={sidebarRef} expanded={explorerExpanded}>
+    <Container ref={sidebarRef} expanded={explorerExpanded} $expandedWidth={sidebarWidth}>
+      <ExplorerResizeHandle
+        role="separator"
+        aria-label="Resize explorer sidebar"
+        aria-orientation="vertical"
+        aria-valuemin={EXPLORER_WIDTH_LIMITS.min}
+        aria-valuemax={EXPLORER_WIDTH_LIMITS.max}
+        aria-valuenow={Math.round(sidebarWidth)}
+        tabIndex={explorerExpanded ? 0 : -1}
+        $dragging={sidebarResizing}
+        $visible={explorerExpanded}
+        onPointerDown={startSidebarResize}
+        onKeyDown={handleSidebarResizeKeyDown}
+      />
       <ExplorerHeader
         expanded={explorerExpanded}
         title={explorerExpanded ? 'Collapse notes explorer' : 'Menu'}
@@ -462,10 +582,13 @@ export const ExplorerSideBar: React.FC<ExplorerSideBarProps> = ({
 
 interface ContainerProps {
   expanded: boolean
+  $expandedWidth: number
 }
 
 const Container = styled.div<ContainerProps>`
-  width: ${(props) => (props.expanded ? '200px' : '44px')};
+  position: relative;
+  width: ${(props) =>
+    props.expanded ? `${props.$expandedWidth}px` : `${EXPLORER_WIDTH_DEFAULTS.collapsed}px`};
 
   border-left: 1px solid var(--mavis-brand-border);
   background: var(--mavis-surface-subtle);
@@ -491,6 +614,44 @@ const Container = styled.div<ContainerProps>`
     border-left: 0;
     overflow-x: hidden;
     box-shadow: ${({ expanded }) => (expanded ? '4px 0 12px rgba(0, 0, 0, 0.15)' : 'none')};
+  }
+`
+
+const ExplorerResizeHandle = styled.div<{ $dragging: boolean; $visible: boolean }>`
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  display: ${({ $visible }) => ($visible ? 'block' : 'none')};
+  width: 8px;
+  cursor: col-resize;
+  touch-action: none;
+
+  &::after {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 3px;
+    width: 2px;
+    background: ${({ $dragging }) =>
+      $dragging ? 'var(--mavis-brand)' : 'var(--mavis-brand-border)'};
+    content: '';
+    opacity: ${({ $dragging }) => ($dragging ? 1 : 0)};
+    transition: opacity 0.15s ease;
+  }
+
+  &:hover::after,
+  &:focus-visible::after {
+    opacity: 1;
+  }
+
+  &:focus-visible {
+    outline: none;
+  }
+
+  @media (max-width: 768px) {
+    display: none;
   }
 `
 
