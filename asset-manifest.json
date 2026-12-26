@@ -1,9 +1,9 @@
 {
   "files": {
     "main.css": "/mavis-ai-web/static/css/main.afbff1ec.css",
-    "main.js": "/mavis-ai-web/static/js/main.e9a3016a.js",
+    "main.js": "/mavis-ai-web/static/js/main.3990ccde.js",
     "login.js": "/mavis-ai-web/static/js/login.a06a6186.chunk.js",
-    "dashboard.js": "/mavis-ai-web/static/js/dashboard.e95b62f2.chunk.js",
+    "dashboard.js": "/mavis-ai-web/static/js/dashboard.9da2e150.chunk.js",
     "static/js/663.5e9b76a9.chunk.js": "/mavis-ai-web/static/js/663.5e9b76a9.chunk.js",
     "static/js/986.3de556ac.chunk.js": "/mavis-ai-web/static/js/986.3de556ac.chunk.js",
     "static/js/885.67b711bb.chunk.js": "/mavis-ai-web/static/js/885.67b711bb.chunk.js",
@@ -14,9 +14,9 @@
     "static/media/vampire.otf": "/mavis-ai-web/static/media/vampire.5986426c4d28f8a0ea28.otf",
     "index.html": "/mavis-ai-web/index.html",
     "main.afbff1ec.css.map": "/mavis-ai-web/static/css/main.afbff1ec.css.map",
-    "main.e9a3016a.js.map": "/mavis-ai-web/static/js/main.e9a3016a.js.map",
+    "main.3990ccde.js.map": "/mavis-ai-web/static/js/main.3990ccde.js.map",
     "login.a06a6186.chunk.js.map": "/mavis-ai-web/static/js/login.a06a6186.chunk.js.map",
-    "dashboard.e95b62f2.chunk.js.map": "/mavis-ai-web/static/js/dashboard.e95b62f2.chunk.js.map",
+    "dashboard.9da2e150.chunk.js.map": "/mavis-ai-web/static/js/dashboard.9da2e150.chunk.js.map",
     "663.5e9b76a9.chunk.js.map": "/mavis-ai-web/static/js/663.5e9b76a9.chunk.js.map",
     "885.67b711bb.chunk.js.map": "/mavis-ai-web/static/js/885.67b711bb.chunk.js.map",
     "162.49914abb.chunk.js.map": "/mavis-ai-web/static/js/162.49914abb.chunk.js.map",
@@ -24,6 +24,6 @@
   },
   "entrypoints": [
     "static/css/main.afbff1ec.css",
-    "static/js/main.e9a3016a.js"
+    "static/js/main.3990ccde.js"
   ]
 }
