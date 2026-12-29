@@ -10,6 +10,7 @@ import { NoteAIControls } from '../../hooks/useNoteAI'
 import { processMacros } from '../../../../services/templateMacros'
 import { renderTemplate, executeExpression } from '../../../../services/templateEngine'
 import { toggleTaskAtIndex } from '../../../../services/taskList'
+import { toggleSectionAtLine } from '../../../../services/noteSections'
 
 import { getNoteDisplayColor, noteColors, parseNoteContent, formatTag } from '../../utils/cardUtils'
 
@@ -438,6 +439,20 @@ export const Card: React.FC<ICardProps> = ({
     saveCurrentDraft(nextText)
   }
 
+  const handleToggleSection = (lineIndex: number) => {
+    if (readOnly) return
+
+    const currentText = editingContent ? textareaRef.current?.value ?? value : value
+    const nextText = toggleSectionAtLine(currentText, lineIndex)
+
+    if (nextText === currentText) {
+      return
+    }
+
+    setValue(nextText)
+    saveCurrentDraft(nextText)
+  }
+
   const handleExecuteExpression = (expression: string) => {
     if (readOnly) return
 
@@ -580,6 +595,7 @@ export const Card: React.FC<ICardProps> = ({
             processMarkdown={processAndDisplayMarkdown}
             onExecuteExpression={handleExecuteExpression}
             onToggleTask={handleToggleTask}
+            onToggleSection={handleToggleSection}
             onSave={() => saveCurrentDraft(textareaRef.current?.value ?? value)}
             onMarkdownClick={(clickedText, sourceOffset) => {
               if (readOnly) return

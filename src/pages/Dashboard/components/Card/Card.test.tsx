@@ -88,6 +88,14 @@ jest.mock('react-markdown', () => {
         })
       }
 
+      if (typeof children === 'string' && children.includes('data-note-section')) {
+        // Mirrors how rehype-raw inlines the section wrapper the note pipeline
+        // emits, so the rendered toggles can be clicked like in the browser.
+        return ReactRuntime.createElement('div', {
+          dangerouslySetInnerHTML: { __html: children.replace(/\n/g, '<br/>') },
+        })
+      }
+
       return renderTaskFixture(children, components)
     },
   }
@@ -616,6 +624,54 @@ describe('Card global edit lock and draft autosave', () => {
     )
 
     expect((screen.getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)
+  })
+
+  it('renders a section toggle with its heading label and collapses it on click', () => {
+    const onChangeContent = jest.fn(async () => {})
+    const noteText = '[^] # Trabalho\nola, aqui o conteudo interno.\n---'
+
+    renderCard(false, onChangeContent, noteText)
+
+    const toggle = screen.getByText('▾') as HTMLElement
+    const label = screen.getByText('Trabalho')
+
+    expect(toggle.getAttribute('data-section-state')).toBe('open')
+    expect(toggle.getAttribute('data-section-line')).toBe('0')
+    expect(label.className).toContain('note-section-heading-1')
+
+    fireEvent.click(toggle)
+
+    expect(onChangeContent).toHaveBeenCalledWith(
+      'note-1',
+      expect.stringContaining('[<] # Trabalho')
+    )
+  })
+
+  it('hides the body of a collapsed section', () => {
+    renderCard(
+      false,
+      jest.fn(async () => {}),
+      '[<] Trabalho\ncorpo interno\n---'
+    )
+
+    const styles = Array.from(document.querySelectorAll('style'))
+      .map((style) => style.textContent ?? '')
+      .join('\n')
+
+    expect(screen.getByText('▸').getAttribute('data-section-state')).toBe('closed')
+    // jsdom cannot evaluate the stylesheet rule for the body, so it is asserted
+    // directly.
+    expect(styles).toContain(".note-section-body[data-section-state='closed']{display:none;}")
+  })
+
+  it('keeps the section toggle read-only while notes are locked', () => {
+    const onChangeContent = jest.fn(async () => {})
+
+    renderCard(true, onChangeContent, '[^] Trabalho\ncorpo\n---')
+
+    fireEvent.click(screen.getByText('▾'))
+
+    expect(onChangeContent).not.toHaveBeenCalled()
   })
 
   it('shows an emoji bar while editing and inserts the picked emoji at the caret', () => {

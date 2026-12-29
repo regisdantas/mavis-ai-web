@@ -18,6 +18,7 @@ import { getSourceOffsetFromClick, rehypeAddSourceOffsets } from './markdownSour
 import { rehypeSearchHighlight } from './searchHighlight'
 import { SearchMatch } from '../SearchHighlight'
 import { getTaskCheckboxIndex } from '../../../../services/taskList'
+import { getSectionLineFromToggle, renderNoteSections } from '../../../../services/noteSections'
 
 interface ButtonCommandProps {
   label: string
@@ -56,6 +57,7 @@ interface CardContentProps {
   onSave: () => void
   onMarkdownClick: (clickedText: string, sourceOffset: number | null) => void
   onToggleTask?: (checkboxIndex: number) => void
+  onToggleSection?: (lineIndex: number) => void
 
   processMarkdown: (text: string) => string
   onExecuteExpression: (expression: string) => void
@@ -78,6 +80,7 @@ const CardContent: React.FC<CardContentProps> = ({
   onSave,
   onMarkdownClick,
   onToggleTask,
+  onToggleSection,
   processMarkdown,
   onExecuteExpression,
 }) => {
@@ -214,6 +217,22 @@ const CardContent: React.FC<CardContentProps> = ({
     onToggleTask?.(checkboxIndex)
   }
 
+  const handleSectionToggle = (event: React.SyntheticEvent, toggle: Element) => {
+    event.stopPropagation()
+
+    if (readOnly) {
+      return
+    }
+
+    const lineIndex = getSectionLineFromToggle(toggle)
+
+    if (lineIndex === null) {
+      return
+    }
+
+    onToggleSection?.(lineIndex)
+  }
+
   if (editing) {
     return (
       <EditorShell>
@@ -315,7 +334,9 @@ const CardContent: React.FC<CardContentProps> = ({
     )
   }
 
-  const renderedMarkdown = processMarkdown(value || '* ❓ What do you have for today?')
+  const renderedMarkdown = renderNoteSections(
+    processMarkdown(value || '* ❓ What do you have for today?')
+  )
 
   return (
     <MarkdownContainer
@@ -324,6 +345,13 @@ const CardContent: React.FC<CardContentProps> = ({
       data-note-content="true"
       onClick={(event) => {
         const target = event.target as HTMLElement
+
+        const sectionToggle = target.closest('[data-section-toggle]')
+
+        if (sectionToggle) {
+          handleSectionToggle(event, sectionToggle)
+          return
+        }
 
         if (target.closest('input[type="checkbox"]')) {
           return
@@ -343,6 +371,19 @@ const CardContent: React.FC<CardContentProps> = ({
             : null
 
         onMarkdownClick(target.innerText || target.textContent || '', sourceOffset)
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter' && event.key !== ' ') {
+          return
+        }
+
+        const target = event.target as HTMLElement
+        const sectionToggle = target.closest('[data-section-toggle]')
+
+        if (sectionToggle) {
+          event.preventDefault()
+          handleSectionToggle(event, sectionToggle)
+        }
       }}
     >
       <ReactMarkdown
@@ -602,6 +643,61 @@ const MarkdownContainer = styled.div<{ $darkMode: boolean }>`
 
   li[data-task-item='true'] {
     list-style: none;
+  }
+
+  .note-section-toggle {
+    display: inline-flex;
+    width: 15px;
+    height: 15px;
+    margin-right: 2px;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    border-radius: 3px;
+    background: var(--mavis-brand-soft);
+    color: var(--mavis-muted);
+    font-size: 10px;
+    line-height: 1;
+    cursor: pointer;
+    user-select: none;
+    vertical-align: -2px;
+  }
+
+  .note-section-toggle:hover {
+    background: var(--mavis-surface-hover);
+    color: var(--mavis-text);
+  }
+
+  .note-section-label {
+    font-weight: bold;
+  }
+
+  .note-section-heading-1 {
+    font-size: 20px;
+  }
+
+  .note-section-heading-2 {
+    font-size: 17px;
+  }
+
+  .note-section-heading-3 {
+    font-size: 15px;
+  }
+
+  .note-section-heading-4,
+  .note-section-heading-5,
+  .note-section-heading-6 {
+    font-size: 13px;
+  }
+
+  .note-section-body {
+    padding-left: 16px;
+    margin-left: 4px;
+    border-left: 2px solid var(--mavis-border);
+  }
+
+  .note-section-body[data-section-state='closed'] {
+    display: none;
   }
 
   ol {
