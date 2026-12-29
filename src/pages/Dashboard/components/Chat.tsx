@@ -32,6 +32,7 @@ import {
   matchSkills,
   SkillToken,
 } from '../utils/skillAutocomplete'
+import { startsWithTaskItem, firstLineText } from '../../../services/taskList'
 
 const modelsAvailable = AVAILABLE_AI_MODELS
 
@@ -290,6 +291,17 @@ export const Chat: React.FC<ChatProps> = ({
                           <ChatTableScrollWrapper>
                             <table {...props}>{children}</table>
                           </ChatTableScrollWrapper>
+                        )
+                      },
+                      li({ node: _node, children, ...props }) {
+                        const taskItem = startsWithTaskItem(
+                          firstLineText((props as any).node).trim()
+                        )
+
+                        return (
+                          <li {...props} data-task-item={taskItem ? 'true' : undefined}>
+                            {children}
+                          </li>
                         )
                       },
                     }}
@@ -1147,6 +1159,10 @@ const ChatMessageBubble = styled.div<{ role: string }>`
 
   li {
     margin-top: 0px;
+  }
+
+  li[data-task-item='true'] {
+    list-style: none;
   }
 
   ol {

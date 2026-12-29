@@ -17,6 +17,7 @@ import { NoteAIControls } from '../../hooks/useNoteAI'
 import { getSourceOffsetFromClick, rehypeAddSourceOffsets } from './markdownSourcePosition'
 import { rehypeSearchHighlight } from './searchHighlight'
 import { SearchMatch } from '../SearchHighlight'
+import { getTaskCheckboxIndex } from '../../../../services/taskList'
 
 interface ButtonCommandProps {
   label: string
@@ -54,6 +55,7 @@ interface CardContentProps {
 
   onSave: () => void
   onMarkdownClick: (clickedText: string, sourceOffset: number | null) => void
+  onToggleTask?: (checkboxIndex: number) => void
 
   processMarkdown: (text: string) => string
   onExecuteExpression: (expression: string) => void
@@ -75,6 +77,7 @@ const CardContent: React.FC<CardContentProps> = ({
   setEditing,
   onSave,
   onMarkdownClick,
+  onToggleTask,
   processMarkdown,
   onExecuteExpression,
 }) => {
@@ -203,6 +206,14 @@ const CardContent: React.FC<CardContentProps> = ({
     })
   }
 
+  const handleTaskCheckboxChange = (
+    event: React.ChangeEvent<HTMLInputElement>,
+    checkboxIndex: number
+  ) => {
+    event.stopPropagation()
+    onToggleTask?.(checkboxIndex)
+  }
+
   if (editing) {
     return (
       <EditorShell>
@@ -310,12 +321,18 @@ const CardContent: React.FC<CardContentProps> = ({
     <MarkdownContainer
       $darkMode={darkMode}
       ref={markdownRef}
+      data-note-content="true"
       onClick={(event) => {
+        const target = event.target as HTMLElement
+
+        if (target.closest('input[type="checkbox"]')) {
+          return
+        }
+
         if (readOnly) {
           return
         }
 
-        const target = event.target as HTMLElement
         if (target.closest('button')) {
           return
         }
@@ -364,6 +381,47 @@ const CardContent: React.FC<CardContentProps> = ({
               <MarkdownInlineScrollWrapper>
                 <img {...props} alt={props.alt || ''} />
               </MarkdownInlineScrollWrapper>
+            )
+          },
+          input({ node: _node, ...props }) {
+            if (props.type !== 'checkbox') {
+              return <input {...props} />
+            }
+
+            // The rendered checkbox mirrors the note text, so its checked state
+            // must follow the markdown the renderer received (the default
+            // checked state provided by remark-gfm).
+            const checked = Boolean(props.checked)
+
+            return (
+              <input
+                {...props}
+                checked={checked}
+                disabled={readOnly}
+                onClick={(event) => event.stopPropagation()}
+                onChange={(event) => {
+                  const target = event.target as HTMLElement
+                  const checkboxIndex = getTaskCheckboxIndex(target)
+
+                  if (checkboxIndex === null) {
+                    return
+                  }
+
+                  handleTaskCheckboxChange(event, checkboxIndex)
+                }}
+              />
+            )
+          },
+          li(rawProps) {
+            const { node: _node, children, ...props } = rawProps as any
+            const isTaskItem = props.className
+              ? String(props.className).includes('task-list-item')
+              : false
+
+            return (
+              <li {...props} data-task-item={isTaskItem ? 'true' : undefined}>
+                {children}
+              </li>
             )
           },
         }}
@@ -540,6 +598,10 @@ const MarkdownContainer = styled.div<{ $darkMode: boolean }>`
 
   li {
     margin-top: 7px;
+  }
+
+  li[data-task-item='true'] {
+    list-style: none;
   }
 
   ol {

@@ -2,9 +2,63 @@ import React from 'react'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Card } from './Card'
 import { TemplateOption } from '../../utils/cardUtils'
+import { toggleTaskAtLine } from '../../../../services/taskList'
 
 jest.mock('react-markdown', () => {
   const ReactRuntime = jest.requireActual('react')
+
+  type MockComponents = {
+    table?: (props: { node: unknown; children: React.ReactNode }) => React.ReactNode
+    li?: (props: Record<string, unknown>) => React.ReactNode
+    input?: (props: Record<string, unknown>) => React.ReactNode
+  }
+
+  // Renders the task list remark-gfm would produce for the note text, with the
+  // source offsets rehype adds to the rendered rows.
+  const taskListPattern = /^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s*(.*)$/gm
+
+  const renderTaskFixture = (children: React.ReactNode, components?: MockComponents) => {
+    if (typeof children !== 'string' || !components?.li || !components?.input) {
+      return children
+    }
+
+    const items: React.ReactNode[] = []
+    const renderItem = components.li
+    const renderInput = components.input
+
+    // Mirrors remark-gfm: each task row renders a checkbox followed by its
+    // label, and the row carries the task-list-item class.
+    children.replace(taskListPattern, (match, marker, label, offset: number) => {
+      const row = globalThis.document.createElement('li')
+      const checkboxNode = globalThis.document.createElement('input')
+
+      row.appendChild(checkboxNode)
+
+      items.push(
+        renderItem({
+          key: offset,
+          node: row,
+          className: 'task-list-item',
+          children: [
+            renderInput({
+              key: 'checkbox',
+              node: checkboxNode,
+              type: 'checkbox',
+              checked: marker.trim() !== '',
+              disabled: true,
+            }),
+            ReactRuntime.createElement('span', { key: 'label' }, label),
+          ],
+        })
+      )
+
+      return match
+    })
+
+    return items.length > 0
+      ? ReactRuntime.createElement('ul', { key: 'task-list' }, ...items)
+      : children
+  }
 
   return {
     __esModule: true,
@@ -13,26 +67,28 @@ jest.mock('react-markdown', () => {
       components,
     }: {
       children: React.ReactNode
-      components?: {
-        table?: (props: { node: unknown; children: React.ReactNode }) => React.ReactNode
-      }
+      components?: MockComponents
     }) => {
-      if (children !== 'Markdown table fixture' || !components?.table) {
-        return children
+      if (children === 'Markdown table fixture') {
+        if (!components?.table) {
+          return children
+        }
+
+        const headerCells = ['First', 'Second', 'Third', 'Fourth'].map((label) =>
+          ReactRuntime.createElement('th', { key: label }, label)
+        )
+
+        return components.table({
+          node: null,
+          children: ReactRuntime.createElement(
+            'tbody',
+            null,
+            ReactRuntime.createElement('tr', null, ...headerCells)
+          ),
+        })
       }
 
-      const headerCells = ['First', 'Second', 'Third', 'Fourth'].map((label) =>
-        ReactRuntime.createElement('th', { key: label }, label)
-      )
-
-      return components.table({
-        node: null,
-        children: ReactRuntime.createElement(
-          'tbody',
-          null,
-          ReactRuntime.createElement('tr', null, ...headerCells)
-        ),
-      })
+      return renderTaskFixture(children, components)
     },
   }
 })
@@ -123,7 +179,7 @@ const createNoteAssistant = () => ({
 
 const renderCard = (
   notesLocked: boolean,
-  onChangeContent = jest.fn(async () => {}),
+  onChangeContent: (id: string, content: string) => Promise<void> = jest.fn(async () => {}),
   noteText = 'Original text',
   searchContent = '',
   fuzzySearchEnabled = false,
@@ -496,6 +552,70 @@ describe('Card global edit lock and draft autosave', () => {
     const highlightedTitle = container.querySelector('header mark')
 
     expect(highlightedTitle?.textContent).toBe('Test')
+  })
+
+  it('renders a clickable task checkbox that toggles the note text', () => {
+    expect(toggleTaskAtLine('- [ ] Buy milk', 0)).toBe('- [x] Buy milk')
+    expect(toggleTaskAtLine('- [x] Buy milk', 0)).toBe('- [ ] Buy milk')
+    expect(toggleTaskAtLine('- Buy milk', 0)).toBe('- Buy milk')
+
+    const onChangeContent = jest.fn(async () => {})
+
+    renderCard(false, onChangeContent, '- [ ] Buy milk')
+
+    const checkbox = screen.getByRole('checkbox') as HTMLInputElement
+    const taskItem = checkbox.closest('li') as HTMLElement
+
+    // Task rows hide the bullet they would otherwise show before the checkbox.
+    expect(taskItem.getAttribute('data-task-item')).toBe('true')
+    expect(window.getComputedStyle(taskItem).listStyle).toBe('none')
+
+    fireEvent.click(checkbox)
+
+    expect(onChangeContent).toHaveBeenCalledWith(
+      'note-1',
+      expect.stringContaining('"- [x] Buy milk"')
+    )
+  })
+
+  it('toggles the clicked task among several with headings and plain lists', () => {
+    const onChangeContent = jest.fn(async (_id: string, _content: string) => {})
+    const noteText = [
+      '# 👦 Pessoal',
+      '',
+      '- [ ] Finalizar cursos',
+      '- [x] Definir diretrizes',
+      '',
+      '## Diário',
+      '* Verificar tarefas',
+      '',
+      '- [ ] Estudar IA',
+    ].join('\n')
+
+    renderCard(false, onChangeContent, noteText)
+
+    const checkboxes = screen.getAllByRole('checkbox') as HTMLInputElement[]
+
+    // Second task (already checked) must uncheck, leaving the first untouched.
+    fireEvent.click(checkboxes[1])
+
+    const saved = JSON.parse(onChangeContent.mock.calls[0][1])
+
+    expect(saved.text).toContain('- [ ] Definir diretrizes')
+    expect(saved.text).toContain('- [ ] Finalizar cursos')
+    expect(saved.text).toContain('# 👦 Pessoal')
+    expect(saved.text).toContain('## Diário')
+    expect(saved.text).toContain('- [ ] Estudar IA')
+  })
+
+  it('keeps task checkboxes read-only while notes are locked', () => {
+    renderCard(
+      true,
+      jest.fn(async () => {}),
+      '- [ ] Buy milk'
+    )
+
+    expect((screen.getByRole('checkbox') as HTMLInputElement).disabled).toBe(true)
   })
 
   it('shows an emoji bar while editing and inserts the picked emoji at the caret', () => {

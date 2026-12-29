@@ -9,6 +9,7 @@ import { TemplateOption } from '../../utils/cardUtils'
 import { NoteAIControls } from '../../hooks/useNoteAI'
 import { processMacros } from '../../../../services/templateMacros'
 import { renderTemplate, executeExpression } from '../../../../services/templateEngine'
+import { toggleTaskAtIndex } from '../../../../services/taskList'
 
 import { getNoteDisplayColor, noteColors, parseNoteContent, formatTag } from '../../utils/cardUtils'
 
@@ -423,6 +424,20 @@ export const Card: React.FC<ICardProps> = ({
       isMobile
     )
 
+  const handleToggleTask = (checkboxIndex: number) => {
+    if (readOnly) return
+
+    const currentText = editingContent ? textareaRef.current?.value ?? value : value
+    const nextText = toggleTaskAtIndex(currentText, checkboxIndex)
+
+    if (nextText === currentText) {
+      return
+    }
+
+    setValue(nextText)
+    saveCurrentDraft(nextText)
+  }
+
   const handleExecuteExpression = (expression: string) => {
     if (readOnly) return
 
@@ -564,6 +579,7 @@ export const Card: React.FC<ICardProps> = ({
             setEditing={setEditingContent}
             processMarkdown={processAndDisplayMarkdown}
             onExecuteExpression={handleExecuteExpression}
+            onToggleTask={handleToggleTask}
             onSave={() => saveCurrentDraft(textareaRef.current?.value ?? value)}
             onMarkdownClick={(clickedText, sourceOffset) => {
               if (readOnly) return
