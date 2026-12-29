@@ -9,14 +9,15 @@ import {
 describe('note sections', () => {
   it('recognizes expanded and collapsed section start lines', () => {
     expect(isSectionStartLine('[^] Trabalho')).toBe(true)
-    expect(isSectionStartLine('[<] Trabalho')).toBe(true)
+    expect(isSectionStartLine('[>] Trabalho')).toBe(true)
     expect(isSectionStartLine('  [^]   Recuado')).toBe(true)
     expect(isSectionStartLine('[x] tarefa')).toBe(false)
+    expect(isSectionStartLine('[<] Trabalho')).toBe(false)
     expect(isSectionStartLine('texto [^]')).toBe(false)
   })
 
   it('maps each section to the line before the next divider', () => {
-    const lines = ['[^] Um', 'corpo', '---', 'texto', '[<] Dois', 'corpo 2', '---']
+    const lines = ['[^] Um', 'corpo', '---', 'texto', '[>] Dois', 'corpo 2', '---']
 
     expect(parseNoteSections(lines)).toEqual([
       { lineIndex: 0, open: true, label: 'Um', headingLevel: 0, endLineIndex: 1 },
@@ -28,7 +29,7 @@ describe('note sections', () => {
     expect(parseNoteSections(['[^] # Trabalho', 'corpo'])).toEqual([
       { lineIndex: 0, open: true, label: 'Trabalho', headingLevel: 1, endLineIndex: 1 },
     ])
-    expect(parseNoteSections(['[<] ### Estudos', 'corpo'])).toEqual([
+    expect(parseNoteSections(['[>] ### Estudos', 'corpo'])).toEqual([
       { lineIndex: 0, open: false, label: 'Estudos', headingLevel: 3, endLineIndex: 1 },
     ])
   })
@@ -62,7 +63,7 @@ describe('note sections', () => {
   })
 
   it('renders the collapsed icon and keeps the divider as a horizontal rule source', () => {
-    const rendered = renderNoteSections('[<] Meu Projeto\ncorpo\n---')
+    const rendered = renderNoteSections('[>] Meu Projeto\ncorpo\n---')
 
     expect(rendered).toContain('data-section-state="closed"')
     expect(rendered).toContain('aria-expanded="false"')
@@ -84,8 +85,8 @@ describe('note sections', () => {
   it('flips an expanded marker to collapsed keeping indentation and label', () => {
     const text = '[^] Trabalho\ncorpo\n---'
 
-    expect(toggleSectionAtLine(text, 0)).toBe('[<] Trabalho\ncorpo\n---')
-    expect(toggleSectionAtLine('  [<]  Recuado\ncorpo', 0)).toBe('  [^]  Recuado\ncorpo')
+    expect(toggleSectionAtLine(text, 0)).toBe('[>] Trabalho\ncorpo\n---')
+    expect(toggleSectionAtLine('  [>]  Recuado\ncorpo', 0)).toBe('  [^]  Recuado\ncorpo')
   })
 
   it('ignores lines that do not start a section', () => {

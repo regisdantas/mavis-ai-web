@@ -643,7 +643,7 @@ describe('Card global edit lock and draft autosave', () => {
 
     expect(onChangeContent).toHaveBeenCalledWith(
       'note-1',
-      expect.stringContaining('[<] # Trabalho')
+      expect.stringContaining('[>] # Trabalho')
     )
   })
 
@@ -651,7 +651,7 @@ describe('Card global edit lock and draft autosave', () => {
     renderCard(
       false,
       jest.fn(async () => {}),
-      '[<] Trabalho\ncorpo interno\n---'
+      '[>] Trabalho\ncorpo interno\n---'
     )
 
     const styles = Array.from(document.querySelectorAll('style'))

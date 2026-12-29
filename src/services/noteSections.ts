@@ -1,7 +1,7 @@
 export const SECTION_EXPANDED_MARKER = '[^]'
-export const SECTION_COLLAPSED_MARKER = '[<]'
+export const SECTION_COLLAPSED_MARKER = '[>]'
 
-const SECTION_START_PATTERN = /^\s*\[(\^|<)\]\s*(.*)$/
+const SECTION_START_PATTERN = /^\s*\[(\^|>)\]\s*(.*)$/
 
 const SECTION_END_PATTERN = /^\s*---\s*$/
 
@@ -35,7 +35,7 @@ const parseLabel = (label: string): Pick<NoteSection, 'label' | 'headingLevel'> 
 }
 
 /**
- * Sections start on a `[^]` (expanded) or `[<]` (collapsed) line that may carry
+ * Sections start on a `[^]` (expanded) or `[>]` (collapsed) line that may carry
  * a label, and end right before the next `---` line. A section without a
  * closing `---` runs to the end of the note.
  */
@@ -154,7 +154,7 @@ export const renderNoteSections = (text: string): string => {
 }
 
 /**
- * Flips the `[^]`/`[<]` marker of the section that starts on `lineIndex`,
+ * Flips the `[^]`/`[>]` marker of the section that starts on `lineIndex`,
  * returning the original text when the line does not start a section. Only the
  * marker changes so the surrounding indentation and label stay untouched.
  */
