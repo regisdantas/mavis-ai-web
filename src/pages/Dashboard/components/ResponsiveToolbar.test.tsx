@@ -3,22 +3,6 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { ChatToolbar } from './ChatToolbar'
 import { NotesToolbar } from './NotesToolbar'
 
-const createNoteAssistant = () => ({
-  aiLoading: false,
-  assistantOpen: false,
-  instruction: '',
-  setInstruction: jest.fn(),
-  apiKeyInput: '',
-  setApiKeyInput: jest.fn(),
-  requiresApiKey: false,
-  changeApiKey: jest.fn(),
-  error: '',
-  openAssistant: jest.fn(async () => {}),
-  closeAssistant: jest.fn(),
-  clearInstruction: jest.fn(),
-  submitInstruction: jest.fn(async () => {}),
-})
-
 const createNotesToolbarProps = (
   overrides: Partial<React.ComponentProps<typeof NotesToolbar>> = {}
 ): React.ComponentProps<typeof NotesToolbar> => ({
@@ -39,7 +23,6 @@ const createNotesToolbarProps = (
   onRedo: jest.fn(),
   canUndo: false,
   canRedo: false,
-  noteAssistant: createNoteAssistant(),
   selectedCount: 0,
   explorerExpanded: false,
   setExplorerExpanded: jest.fn(),
@@ -204,7 +187,6 @@ describe('responsive dashboard toolbar menus', () => {
     render(<NotesToolbar {...createNotesToolbarProps({ notesLocked: true })} />)
 
     const disabledActions = [
-      'AI assistant',
       'Redo last note change',
       'Undo last note change',
       'Archive selected notes',
@@ -234,7 +216,6 @@ describe('responsive dashboard toolbar menus', () => {
     const onDeleteSelected = jest.fn()
     const onUndo = jest.fn()
     const onRedo = jest.fn()
-    const noteAssistant = createNoteAssistant()
 
     const { getByRole } = render(
       <NotesToolbar
@@ -245,7 +226,6 @@ describe('responsive dashboard toolbar menus', () => {
           onRedo,
           canUndo: true,
           canRedo: true,
-          noteAssistant,
           selectedCount: 2,
           notesLocked: false,
         })}
@@ -257,13 +237,11 @@ describe('responsive dashboard toolbar menus', () => {
       button.getAttribute('aria-label')
     )
 
-    fireEvent.click(screen.getByRole('button', { name: 'AI assistant' }))
     fireEvent.click(screen.getByRole('button', { name: 'Redo last note change' }))
     fireEvent.click(screen.getByRole('button', { name: 'Undo last note change' }))
     fireEvent.click(screen.getByRole('button', { name: 'Archive selected notes' }))
     fireEvent.click(screen.getByRole('button', { name: 'Delete selected notes' }))
 
-    expect(noteAssistant.openAssistant).toHaveBeenCalledTimes(1)
     expect(onRedo).toHaveBeenCalledTimes(1)
     expect(onUndo).toHaveBeenCalledTimes(1)
     expect(onArchiveSelected).toHaveBeenCalledTimes(1)
@@ -271,9 +249,6 @@ describe('responsive dashboard toolbar menus', () => {
     expect(window.getComputedStyle(screen.getByRole('button', { name: 'Open search' })).color).toBe(
       'rgb(91, 75, 216)'
     )
-    expect(
-      window.getComputedStyle(screen.getByRole('button', { name: 'AI assistant' })).color
-    ).toBe('rgb(91, 75, 216)')
     expect(
       window.getComputedStyle(screen.getByRole('button', { name: 'Archive selected notes' })).color
     ).toBe('rgb(91, 75, 216)')

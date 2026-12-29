@@ -893,7 +893,6 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
             onRedo={handleRedoChange}
             canUndo={canUndo}
             canRedo={canRedo}
-            noteAssistant={noteAssistant}
             selectedCount={selectedNoteIds.length}
             explorerExpanded={explorerExpanded}
             setExplorerExpanded={setExplorerExpanded}
@@ -968,6 +967,7 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
                   onToggleSelection={toggleNoteSelection}
                   templateOptions={templateOptions}
                   notesLocked={notesLocked}
+                  noteAssistant={noteAssistant}
                   onEditorFocus={handleEditorFocus}
                   onEditorBlur={handleEditorBlur}
                 />

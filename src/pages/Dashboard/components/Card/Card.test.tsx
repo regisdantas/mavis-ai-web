@@ -105,6 +105,22 @@ jest.mock('../../hooks/useCardClickOutside', () => ({
   useCardClickOutside: jest.fn(),
 }))
 
+const createNoteAssistant = () => ({
+  aiLoading: false,
+  assistantOpen: false,
+  instruction: '',
+  setInstruction: jest.fn(),
+  apiKeyInput: '',
+  setApiKeyInput: jest.fn(),
+  requiresApiKey: false,
+  changeApiKey: jest.fn(),
+  error: '',
+  openAssistant: jest.fn(async () => {}),
+  closeAssistant: jest.fn(),
+  clearInstruction: jest.fn(),
+  submitInstruction: jest.fn(async () => {}),
+})
+
 const renderCard = (
   notesLocked: boolean,
   onChangeContent = jest.fn(async () => {}),
@@ -145,6 +161,7 @@ const renderCard = (
       selected={false}
       onToggleSelection={jest.fn()}
       templateOptions={templateOptions}
+      noteAssistant={createNoteAssistant()}
       onEditorFocus={jest.fn()}
       onEditorBlur={jest.fn()}
     />
@@ -344,6 +361,7 @@ describe('Card global edit lock and draft autosave', () => {
       selected: false,
       onToggleSelection: jest.fn(),
       templateOptions: [],
+      noteAssistant: createNoteAssistant(),
       onEditorFocus: jest.fn(),
       onEditorBlur: jest.fn(),
     }
@@ -406,6 +424,7 @@ describe('Card global edit lock and draft autosave', () => {
         selected={false}
         onToggleSelection={jest.fn()}
         templateOptions={[]}
+        noteAssistant={createNoteAssistant()}
         onEditorFocus={jest.fn()}
         onEditorBlur={jest.fn()}
       />
@@ -509,6 +528,48 @@ describe('Card global edit lock and draft autosave', () => {
     expect(screen.queryByLabelText('Select brain emoji')).toBeNull()
   })
 
+  it('shows the AI assistant button in the editor bar only while editing', () => {
+    const noteAssistant = createNoteAssistant()
+
+    render(
+      <Card
+        id="note-1"
+        number={1}
+        date="2026-11-25"
+        content={JSON.stringify({
+          title: 'Test note',
+          text: 'Hello world',
+          tags: [],
+          color: '#fff',
+        })}
+        emoji=""
+        searchContent=""
+        fuzzySearchEnabled={false}
+        notesLocked={false}
+        onChangeContent={jest.fn(async () => {})}
+        onChangeEmoji={jest.fn(async () => {})}
+        onChangeDate={jest.fn()}
+        onDuplicateNote={jest.fn(async () => {})}
+        onArchiveNote={jest.fn(async () => {})}
+        onDeleteNote={jest.fn(async () => {})}
+        tags={[]}
+        selected={false}
+        onToggleSelection={jest.fn()}
+        templateOptions={[]}
+        noteAssistant={noteAssistant}
+        onEditorFocus={jest.fn()}
+        onEditorBlur={jest.fn()}
+      />
+    )
+
+    expect(screen.queryByLabelText('AI assistant')).toBeNull()
+
+    fireEvent.click(screen.getByText('Hello world'))
+    fireEvent.click(screen.getByLabelText('AI assistant'))
+
+    expect(noteAssistant.openAssistant).toHaveBeenCalledTimes(1)
+  })
+
   it('closes the emoji picker when clicking outside of it', () => {
     renderCard(
       false,
@@ -548,6 +609,7 @@ describe('Card global edit lock and draft autosave', () => {
         selected={false}
         onToggleSelection={jest.fn()}
         templateOptions={[]}
+        noteAssistant={createNoteAssistant()}
         onEditorFocus={jest.fn()}
         onEditorBlur={jest.fn()}
       />
@@ -580,6 +642,7 @@ describe('Card global edit lock and draft autosave', () => {
         selected={false}
         onToggleSelection={jest.fn()}
         templateOptions={[]}
+        noteAssistant={createNoteAssistant()}
         onEditorFocus={jest.fn()}
         onEditorBlur={jest.fn()}
       />
@@ -608,6 +671,7 @@ describe('Card global edit lock and draft autosave', () => {
         selected={false}
         onToggleSelection={jest.fn()}
         templateOptions={[]}
+        noteAssistant={createNoteAssistant()}
         onEditorFocus={jest.fn()}
         onEditorBlur={jest.fn()}
       />
@@ -648,6 +712,7 @@ describe('Card harness session tag', () => {
         selected={false}
         onToggleSelection={jest.fn()}
         templateOptions={[]}
+        noteAssistant={createNoteAssistant()}
         onEditorFocus={jest.fn()}
         onEditorBlur={jest.fn()}
       />

@@ -4,7 +4,6 @@ import {
   FiArchive,
   FiCheckSquare,
   FiCopy,
-  FiCpu,
   FiLock,
   FiMenu,
   FiMinusSquare,
@@ -18,8 +17,6 @@ import {
 } from 'react-icons/fi'
 import { IoMdAddCircleOutline } from 'react-icons/io'
 import { MdOutlineClear } from 'react-icons/md'
-import FloatingNoteAIPrompt from './FloatingNoteAIPrompt'
-import { NoteAIControls } from '../hooks/useNoteAI'
 
 interface NotesToolbarProps {
   selectedTag: string
@@ -41,7 +38,6 @@ interface NotesToolbarProps {
   onRedo: () => void
   canUndo: boolean
   canRedo: boolean
-  noteAssistant: NoteAIControls
   selectedCount: number
   explorerExpanded: boolean
   setExplorerExpanded: (expanded: boolean) => void
@@ -72,7 +68,6 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
   onRedo,
   canUndo,
   canRedo,
-  noteAssistant,
   selectedCount,
   explorerExpanded,
   setExplorerExpanded,
@@ -90,8 +85,6 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
   const searchOpen = searchExpanded || hasSearchQuery
   const searchContainerRef = React.useRef<HTMLDivElement>(null)
   const searchInputRef = React.useRef<HTMLInputElement>(null)
-  const assistantButtonRef = React.useRef<HTMLButtonElement>(null)
-  const assistantPromptRef = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
     if (!searchOpen) {
@@ -125,28 +118,6 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
       setSearchExpanded(false)
     }
   }, [mobileActive])
-
-  React.useEffect(() => {
-    if (!noteAssistant.assistantOpen) {
-      return
-    }
-
-    const handleOutsidePointerDown = (event: PointerEvent) => {
-      const target = event.target
-
-      if (
-        !(target instanceof Node) ||
-        (!assistantButtonRef.current?.contains(target) &&
-          !assistantPromptRef.current?.contains(target))
-      ) {
-        noteAssistant.closeAssistant()
-      }
-    }
-
-    document.addEventListener('pointerdown', handleOutsidePointerDown)
-
-    return () => document.removeEventListener('pointerdown', handleOutsidePointerDown)
-  }, [noteAssistant])
 
   const selectOrClearAll = selectedCount > 0 ? onClearAll : onSelectAll
   const selectedPage =
@@ -274,25 +245,6 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
             <IoMdAddCircleOutline />
           </ToolbarButton>
           <ToolbarButton
-            ref={assistantButtonRef}
-            type="button"
-            $tone="ai"
-            title="AI assistant"
-            aria-label="AI assistant"
-            aria-expanded={noteAssistant.assistantOpen}
-            disabled={notesLocked}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => {
-              if (noteAssistant.assistantOpen) {
-                noteAssistant.closeAssistant()
-              } else {
-                void noteAssistant.openAssistant()
-              }
-            }}
-          >
-            <FiCpu />
-          </ToolbarButton>
-          <ToolbarButton
             type="button"
             $tone="copy"
             title="Copy selected or visible notes"
@@ -356,23 +308,6 @@ export const NotesToolbar: React.FC<NotesToolbarProps> = ({
           </ToolbarButton>
         </ToolbarTools>
       </RightActions>
-
-      {noteAssistant.assistantOpen && (
-        <FloatingNoteAIPrompt
-          instruction={noteAssistant.instruction}
-          setInstruction={noteAssistant.setInstruction}
-          apiKeyInput={noteAssistant.apiKeyInput}
-          setApiKeyInput={noteAssistant.setApiKeyInput}
-          requiresApiKey={noteAssistant.requiresApiKey}
-          onChangeApiKey={noteAssistant.changeApiKey}
-          error={noteAssistant.error}
-          loading={noteAssistant.aiLoading}
-          onClear={noteAssistant.clearInstruction}
-          onSend={() => void noteAssistant.submitInstruction()}
-          onClose={noteAssistant.closeAssistant}
-          dropdownRef={assistantPromptRef}
-        />
-      )}
     </ToolbarContainer>
   )
 }

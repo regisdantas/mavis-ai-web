@@ -6,15 +6,11 @@ import CardContent from './CardContent'
 import CardTags from './CardTags'
 
 import { TemplateOption } from '../../utils/cardUtils'
+import { NoteAIControls } from '../../hooks/useNoteAI'
 import { processMacros } from '../../../../services/templateMacros'
 import { renderTemplate, executeExpression } from '../../../../services/templateEngine'
 
-import {
-  getNoteDisplayColor,
-  noteColors,
-  parseNoteContent,
-  formatTag,
-} from '../../utils/cardUtils'
+import { getNoteDisplayColor, noteColors, parseNoteContent, formatTag } from '../../utils/cardUtils'
 
 import { useLocationData } from '../../hooks/useLocationData'
 import { useCardClickOutside } from '../../hooks/useCardClickOutside'
@@ -85,6 +81,7 @@ interface ICardProps {
   selected: boolean
   onToggleSelection: (id: string) => void
   templateOptions: TemplateOption[]
+  noteAssistant: NoteAIControls
   onEditorFocus: (id: string, textarea: HTMLTextAreaElement) => void
   onEditorBlur: (id: string, textarea: HTMLTextAreaElement) => void
 }
@@ -107,6 +104,7 @@ export const Card: React.FC<ICardProps> = ({
   selected,
   onToggleSelection,
   templateOptions,
+  noteAssistant,
   onEditorFocus,
   onEditorBlur,
 }) => {
@@ -557,6 +555,7 @@ export const Card: React.FC<ICardProps> = ({
             fuzzySearchEnabled={fuzzySearchEnabled}
             readOnly={readOnly}
             editing={editingContent}
+            noteAssistant={noteAssistant}
             onEditorFocus={(textarea) => onEditorFocus(id, textarea)}
             onEditorBlur={(textarea) => onEditorBlur(id, textarea)}
             textareaRef={textareaRef}

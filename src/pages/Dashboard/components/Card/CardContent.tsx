@@ -10,8 +10,10 @@ import rehypeKatex from 'rehype-katex'
 import remarkToc from 'remark-toc'
 import remarkBreaks from 'remark-breaks'
 import stringWidth from 'string-width'
-import { FiSmile } from 'react-icons/fi'
+import { FiSmile, FiCpu } from 'react-icons/fi'
 import FloatingEmojiPicker from '../FloatingEmojiPicker'
+import FloatingNoteAIPrompt from '../FloatingNoteAIPrompt'
+import { NoteAIControls } from '../../hooks/useNoteAI'
 import { getSourceOffsetFromClick, rehypeAddSourceOffsets } from './markdownSourcePosition'
 import { rehypeSearchHighlight } from './searchHighlight'
 import { SearchMatch } from '../SearchHighlight'
@@ -41,6 +43,7 @@ interface CardContentProps {
   fuzzySearchEnabled: boolean
   readOnly: boolean
   editing: boolean
+  noteAssistant: NoteAIControls
   onEditorFocus: (textarea: HTMLTextAreaElement) => void
   onEditorBlur: (textarea: HTMLTextAreaElement) => void
   textareaRef: React.RefObject<HTMLTextAreaElement>
@@ -63,6 +66,7 @@ const CardContent: React.FC<CardContentProps> = ({
   fuzzySearchEnabled,
   readOnly,
   editing,
+  noteAssistant,
   onEditorFocus,
   onEditorBlur,
   textareaRef,
@@ -80,6 +84,8 @@ const CardContent: React.FC<CardContentProps> = ({
   const emojiPickerOpenRef = React.useRef(false)
   const caretRef = React.useRef<{ start: number; end: number } | null>(null)
   const exitEditingRef = React.useRef<() => void>(() => {})
+  const assistantButtonRef = React.useRef<HTMLButtonElement>(null)
+  const assistantPromptRef = React.useRef<HTMLDivElement>(null)
 
   React.useEffect(() => {
     emojiPickerOpenRef.current = emojiPickerOpen
@@ -91,6 +97,28 @@ const CardContent: React.FC<CardContentProps> = ({
       setEditing(false)
     }
   }, [onSave, setEditing])
+
+  React.useEffect(() => {
+    if (!noteAssistant.assistantOpen) {
+      return
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target
+
+      if (
+        !(target instanceof Node) ||
+        (!assistantButtonRef.current?.contains(target) &&
+          !assistantPromptRef.current?.contains(target))
+      ) {
+        noteAssistant.closeAssistant()
+      }
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [noteAssistant])
 
   const setEmojiPicker = (open: boolean) => {
     emojiPickerOpenRef.current = open
@@ -180,7 +208,7 @@ const CardContent: React.FC<CardContentProps> = ({
       <EditorShell>
         <EditorToolbar role="toolbar" aria-label="Note editor tools">
           <EditorEmojiAnchor ref={emojiTriggerRef}>
-            <EditorEmojiButton
+            <EditorToolButton
               type="button"
               data-keepeditor="true"
               title="Insert emoji"
@@ -191,7 +219,7 @@ const CardContent: React.FC<CardContentProps> = ({
               onClick={() => (emojiPickerOpen ? setEmojiPicker(false) : openEmojiPicker())}
             >
               <FiSmile />
-            </EditorEmojiButton>
+            </EditorToolButton>
             {emojiPickerOpen && (
               <FloatingEmojiPicker
                 emoji=""
@@ -201,6 +229,26 @@ const CardContent: React.FC<CardContentProps> = ({
               />
             )}
           </EditorEmojiAnchor>
+          <EditorToolButton
+            ref={assistantButtonRef}
+            type="button"
+            data-keepeditor="true"
+            title="AI assistant"
+            aria-label="AI assistant"
+            aria-haspopup="dialog"
+            aria-expanded={noteAssistant.assistantOpen}
+            disabled={readOnly}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              if (noteAssistant.assistantOpen) {
+                noteAssistant.closeAssistant()
+              } else {
+                void noteAssistant.openAssistant()
+              }
+            }}
+          >
+            <FiCpu />
+          </EditorToolButton>
         </EditorToolbar>
         <Editor
           $darkMode={darkMode}
@@ -236,6 +284,22 @@ const CardContent: React.FC<CardContentProps> = ({
             setEditing(false)
           }}
         />
+        {noteAssistant.assistantOpen && (
+          <FloatingNoteAIPrompt
+            instruction={noteAssistant.instruction}
+            setInstruction={noteAssistant.setInstruction}
+            apiKeyInput={noteAssistant.apiKeyInput}
+            setApiKeyInput={noteAssistant.setApiKeyInput}
+            requiresApiKey={noteAssistant.requiresApiKey}
+            onChangeApiKey={noteAssistant.changeApiKey}
+            error={noteAssistant.error}
+            loading={noteAssistant.aiLoading}
+            onClear={noteAssistant.clearInstruction}
+            onSend={() => void noteAssistant.submitInstruction()}
+            onClose={noteAssistant.closeAssistant}
+            dropdownRef={assistantPromptRef}
+          />
+        )}
       </EditorShell>
     )
   }
@@ -729,7 +793,7 @@ const EditorEmojiAnchor = styled.div`
   align-items: center;
 `
 
-const EditorEmojiButton = styled.button`
+const EditorToolButton = styled.button`
   display: flex;
   width: 26px;
   height: 26px;
@@ -743,8 +807,13 @@ const EditorEmojiButton = styled.button`
   color: var(--mavis-text);
   cursor: pointer;
 
-  &:hover {
+  &:hover:not(:disabled) {
     background: var(--mavis-brand-soft);
+  }
+
+  &:disabled {
+    color: var(--mavis-muted);
+    cursor: not-allowed;
   }
 
   svg {

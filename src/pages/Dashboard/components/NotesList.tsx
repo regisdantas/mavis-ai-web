@@ -4,6 +4,7 @@ import styled from 'styled-components'
 import { Card } from './Card/Card'
 import { IEntry } from '../hooks/useEntries'
 import { TemplateOption } from '../utils/cardUtils'
+import { NoteAIControls } from '../hooks/useNoteAI'
 
 interface NotesListProps {
   entries: IEntry[]
@@ -21,6 +22,7 @@ interface NotesListProps {
   onToggleSelection: (id: string) => void
   templateOptions: TemplateOption[]
   notesLocked: boolean
+  noteAssistant: NoteAIControls
   onEditorFocus: (id: string, textarea: HTMLTextAreaElement) => void
   onEditorBlur: (id: string, textarea: HTMLTextAreaElement) => void
 }
@@ -41,6 +43,7 @@ export const NotesList: React.FC<NotesListProps> = ({
   onToggleSelection,
   templateOptions,
   notesLocked,
+  noteAssistant,
   onEditorFocus,
   onEditorBlur,
 }) => {
@@ -71,6 +74,7 @@ export const NotesList: React.FC<NotesListProps> = ({
             onToggleSelection={onToggleSelection}
             templateOptions={templateOptions}
             notesLocked={notesLocked}
+            noteAssistant={noteAssistant}
             onEditorFocus={onEditorFocus}
             onEditorBlur={onEditorBlur}
             onChangeEmoji={onChangeEmoji}
