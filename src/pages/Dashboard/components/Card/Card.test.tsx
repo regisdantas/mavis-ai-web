@@ -478,6 +478,145 @@ describe('Card global edit lock and draft autosave', () => {
 
     expect(highlightedTitle?.textContent).toBe('Test')
   })
+
+  it('shows an emoji bar while editing and inserts the picked emoji at the caret', () => {
+    const { container } = renderCard(
+      false,
+      jest.fn(async () => {}),
+      'Hello world'
+    )
+
+    expect(screen.queryByLabelText('Insert emoji')).toBeNull()
+
+    fireEvent.click(screen.getByText('Hello world'))
+
+    const editor = container.querySelector('textarea') as HTMLTextAreaElement
+
+    expect(screen.getByLabelText('Insert emoji')).toBeTruthy()
+
+    editor.setSelectionRange(5, 5)
+    fireEvent.click(screen.getByLabelText('Insert emoji'))
+
+    const catalogButton = screen.getByLabelText('Select brain emoji')
+
+    expect(catalogButton).toBeTruthy()
+
+    fireEvent.click(catalogButton)
+
+    expect(editor.value).toBe('Hello🧠 world')
+    expect(container.querySelector('textarea')).not.toBeNull()
+    // Selecting an emoji closes the picker but keeps the note in edit mode.
+    expect(screen.queryByLabelText('Select brain emoji')).toBeNull()
+  })
+
+  it('closes the emoji picker when clicking outside of it', () => {
+    renderCard(
+      false,
+      jest.fn(async () => {}),
+      'Hello world'
+    )
+
+    fireEvent.click(screen.getByText('Hello world'))
+    fireEvent.click(screen.getByLabelText('Insert emoji'))
+
+    expect(screen.getByLabelText('Select brain emoji')).toBeTruthy()
+
+    fireEvent.pointerDown(document.body)
+
+    expect(screen.queryByLabelText('Select brain emoji')).toBeNull()
+  })
+
+  it('does not duplicate the title when it re-renders while being edited', () => {
+    const onChangeContent = jest.fn(async () => {})
+    const { container, rerender } = render(
+      <Card
+        id="note-1"
+        number={1}
+        date="2026-11-25"
+        content={JSON.stringify({ title: '', text: '', tags: [], color: '#fff' })}
+        emoji=""
+        searchContent=""
+        fuzzySearchEnabled={false}
+        notesLocked={false}
+        onChangeContent={onChangeContent}
+        onChangeEmoji={jest.fn(async () => {})}
+        onChangeDate={jest.fn()}
+        onDuplicateNote={jest.fn(async () => {})}
+        onArchiveNote={jest.fn(async () => {})}
+        onDeleteNote={jest.fn(async () => {})}
+        tags={[]}
+        selected={false}
+        onToggleSelection={jest.fn()}
+        templateOptions={[]}
+        onEditorFocus={jest.fn()}
+        onEditorBlur={jest.fn()}
+      />
+    )
+
+    const title = container.querySelector('[title="Note name"]') as HTMLElement
+
+    // The user focuses the title and types directly into the contentEditable.
+    fireEvent.focus(title)
+    title.textContent = 'ToDo'
+
+    // Autosave/AI re-renders the card while the committed title is still empty.
+    rerender(
+      <Card
+        id="note-1"
+        number={1}
+        date="2026-11-25"
+        content={JSON.stringify({ title: '', text: '', tags: [], color: '#fff' })}
+        emoji=""
+        searchContent=""
+        fuzzySearchEnabled={false}
+        notesLocked={false}
+        onChangeContent={onChangeContent}
+        onChangeEmoji={jest.fn(async () => {})}
+        onChangeDate={jest.fn()}
+        onDuplicateNote={jest.fn(async () => {})}
+        onArchiveNote={jest.fn(async () => {})}
+        onDeleteNote={jest.fn(async () => {})}
+        tags={[]}
+        selected={false}
+        onToggleSelection={jest.fn()}
+        templateOptions={[]}
+        onEditorFocus={jest.fn()}
+        onEditorBlur={jest.fn()}
+      />
+    )
+
+    expect(title.textContent).toBe('ToDo')
+
+    // The committed title now arrives; the DOM must match it exactly.
+    rerender(
+      <Card
+        id="note-1"
+        number={1}
+        date="2026-11-25"
+        content={JSON.stringify({ title: 'ToDo', text: '', tags: [], color: '#fff' })}
+        emoji=""
+        searchContent=""
+        fuzzySearchEnabled={false}
+        notesLocked={false}
+        onChangeContent={onChangeContent}
+        onChangeEmoji={jest.fn(async () => {})}
+        onChangeDate={jest.fn()}
+        onDuplicateNote={jest.fn(async () => {})}
+        onArchiveNote={jest.fn(async () => {})}
+        onDeleteNote={jest.fn(async () => {})}
+        tags={[]}
+        selected={false}
+        onToggleSelection={jest.fn()}
+        templateOptions={[]}
+        onEditorFocus={jest.fn()}
+        onEditorBlur={jest.fn()}
+      />
+    )
+
+    fireEvent.blur(title)
+
+    expect(title.textContent).toBe('ToDo')
+  })
 })
 
 describe('Card harness session tag', () => {

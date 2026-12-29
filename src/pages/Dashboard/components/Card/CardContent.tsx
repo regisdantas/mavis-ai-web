@@ -10,6 +10,8 @@ import rehypeKatex from 'rehype-katex'
 import remarkToc from 'remark-toc'
 import remarkBreaks from 'remark-breaks'
 import stringWidth from 'string-width'
+import { FiSmile } from 'react-icons/fi'
+import FloatingEmojiPicker from '../FloatingEmojiPicker'
 import { getSourceOffsetFromClick, rehypeAddSourceOffsets } from './markdownSourcePosition'
 import { rehypeSearchHighlight } from './searchHighlight'
 import { SearchMatch } from '../SearchHighlight'
@@ -72,42 +74,169 @@ const CardContent: React.FC<CardContentProps> = ({
   processMarkdown,
   onExecuteExpression,
 }) => {
+  const [emojiPickerOpen, setEmojiPickerOpen] = React.useState(false)
+  const emojiTriggerRef = React.useRef<HTMLDivElement>(null)
+  const emojiDropdownRef = React.useRef<HTMLDivElement>(null)
+  const emojiPickerOpenRef = React.useRef(false)
+  const caretRef = React.useRef<{ start: number; end: number } | null>(null)
+  const exitEditingRef = React.useRef<() => void>(() => {})
+
+  React.useEffect(() => {
+    emojiPickerOpenRef.current = emojiPickerOpen
+  }, [emojiPickerOpen])
+
+  React.useEffect(() => {
+    exitEditingRef.current = () => {
+      onSave()
+      setEditing(false)
+    }
+  }, [onSave, setEditing])
+
+  const setEmojiPicker = (open: boolean) => {
+    emojiPickerOpenRef.current = open
+    setEmojiPickerOpen(open)
+  }
+
+  React.useEffect(() => {
+    if (!editing || !emojiPickerOpen) {
+      return
+    }
+
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target
+
+      if (!(target instanceof Node)) {
+        return
+      }
+
+      // Keep the editor (and the picker) open while interacting with either.
+      if (
+        emojiTriggerRef.current?.contains(target) ||
+        emojiDropdownRef.current?.contains(target) ||
+        textareaRef.current?.contains(target)
+      ) {
+        return
+      }
+
+      // Clicking away closes the picker and ends editing, matching the normal
+      // "click outside the note" behavior while the emoji menu was open.
+      setEmojiPicker(false)
+      exitEditingRef.current()
+    }
+
+    document.addEventListener('pointerdown', handlePointerDown)
+
+    return () => document.removeEventListener('pointerdown', handlePointerDown)
+  }, [editing, emojiPickerOpen, textareaRef])
+
+  const openEmojiPicker = () => {
+    const textarea = textareaRef.current
+
+    if (textarea) {
+      const start = textarea.selectionStart ?? textarea.value.length
+      const end = textarea.selectionEnd ?? start
+
+      caretRef.current = { start, end }
+    }
+
+    setEmojiPicker(true)
+  }
+
+  const insertEmoji = (selectedEmoji: string) => {
+    setEmojiPicker(false)
+
+    if (!selectedEmoji) {
+      return
+    }
+
+    const textarea = textareaRef.current
+    const current = textarea?.value ?? value ?? ''
+    const caret = caretRef.current ?? { start: current.length, end: current.length }
+    const start = Math.min(caret.start, current.length)
+    const end = Math.min(Math.max(caret.end, start), current.length)
+    const nextValue = current.slice(0, start) + selectedEmoji + current.slice(end)
+    const nextCaret = start + selectedEmoji.length
+
+    caretRef.current = { start: nextCaret, end: nextCaret }
+    setValue(nextValue)
+
+    if (textarea) {
+      textarea.style.height = 'auto'
+      textarea.style.height = `${textarea.scrollHeight}px`
+    }
+
+    window.requestAnimationFrame(() => {
+      const element = textareaRef.current
+
+      if (element) {
+        element.focus()
+        element.setSelectionRange(nextCaret, nextCaret)
+      }
+    })
+  }
+
   if (editing) {
     return (
-      <Editor
-        $darkMode={darkMode}
-        ref={textareaRef}
-        readOnly={readOnly}
-        placeholder={`* ❓ What do you have for today?
+      <EditorShell>
+        <EditorToolbar role="toolbar" aria-label="Note editor tools">
+          <EditorEmojiAnchor ref={emojiTriggerRef}>
+            <EditorEmojiButton
+              type="button"
+              data-keepeditor="true"
+              title="Insert emoji"
+              aria-label="Insert emoji"
+              aria-haspopup="dialog"
+              aria-expanded={emojiPickerOpen}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => (emojiPickerOpen ? setEmojiPicker(false) : openEmojiPicker())}
+            >
+              <FiSmile />
+            </EditorEmojiButton>
+            {emojiPickerOpen && (
+              <FloatingEmojiPicker
+                emoji=""
+                onEmojiSelected={insertEmoji}
+                triggerRef={emojiTriggerRef}
+                dropdownRef={emojiDropdownRef}
+              />
+            )}
+          </EditorEmojiAnchor>
+        </EditorToolbar>
+        <Editor
+          $darkMode={darkMode}
+          ref={textareaRef}
+          readOnly={readOnly}
+          placeholder={`* ❓ What do you have for today?
 
 <markdown editor>`}
-        autoFocus
-        value={value || ''}
-        onFocus={(e) => {
-          const el = e.currentTarget
-          el.style.height = 'auto'
-          el.style.height = `${el.scrollHeight}px`
-          onEditorFocus(el)
-        }}
-        onChange={(e) => {
-          const el = e.currentTarget
-          el.style.height = `${el.scrollHeight}px`
+          autoFocus
+          value={value || ''}
+          onFocus={(e) => {
+            const el = e.currentTarget
+            el.style.height = 'auto'
+            el.style.height = `${el.scrollHeight}px`
+            onEditorFocus(el)
+          }}
+          onChange={(e) => {
+            const el = e.currentTarget
+            el.style.height = `${el.scrollHeight}px`
 
-          setValue(e.target.value)
-        }}
-        onBlur={(e) => {
-          const related = e.relatedTarget as HTMLElement | null
+            setValue(e.target.value)
+          }}
+          onBlur={(e) => {
+            const related = e.relatedTarget as HTMLElement | null
 
-          if (related?.dataset?.keepeditor === 'true') {
+            if (emojiPickerOpenRef.current || related?.dataset?.keepeditor === 'true') {
+              onSave()
+              return
+            }
+
+            onEditorBlur(e.currentTarget)
             onSave()
-            return
-          }
-
-          onEditorBlur(e.currentTarget)
-          onSave()
-          setEditing(false)
-        }}
-      />
+            setEditing(false)
+          }}
+        />
+      </EditorShell>
     )
   }
 
@@ -559,6 +688,68 @@ const MarkdownInlineScrollWrapper = styled.span`
   img {
     display: block;
     max-width: none;
+  }
+`
+
+const EditorShell = styled.div`
+  && {
+    display: flex;
+    width: 100%;
+    margin: 0;
+    flex-direction: column;
+  }
+`
+
+const EditorToolbar = styled.div`
+  && {
+    position: sticky;
+    top: var(--mavis-note-header-height, 44px);
+    z-index: 3;
+    width: 100%;
+    margin: 0;
+  }
+
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 10px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--mavis-brand-border);
+  background: var(--mavis-surface-subtle);
+`
+
+const EditorEmojiAnchor = styled.div`
+  && {
+    display: flex;
+    width: auto;
+    margin: 0;
+  }
+
+  position: relative;
+  align-items: center;
+`
+
+const EditorEmojiButton = styled.button`
+  display: flex;
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--mavis-text);
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mavis-brand-soft);
+  }
+
+  svg {
+    width: 17px;
+    height: 17px;
   }
 `
 

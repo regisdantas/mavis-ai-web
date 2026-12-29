@@ -17,7 +17,7 @@ import FloatingColorPicker from '../FloatingColorPicker'
 import FloatingEmojiPicker from '../FloatingEmojiPicker'
 import FloatingTemplatePicker from '../FloatingTemplatePicker'
 import { TemplateOption } from '../../utils/cardUtils'
-import { SearchHighlight } from '../SearchHighlight'
+import { getSearchMatchRanges } from '../../utils/noteSearch'
 
 interface CardHeaderProps {
   title: string
@@ -64,6 +64,45 @@ interface CardHeaderProps {
   onTitleChange: (title: string) => void
 }
 
+const syncTitleContent = (
+  element: HTMLElement,
+  title: string,
+  query: string,
+  fuzzySearchEnabled: boolean
+) => {
+  const ranges = getSearchMatchRanges(title, query, fuzzySearchEnabled)
+
+  if (!ranges.length) {
+    if (element.innerText !== title) {
+      element.textContent = title
+    }
+
+    return
+  }
+
+  const fragment = document.createDocumentFragment()
+  let currentPosition = 0
+
+  ranges.forEach((range) => {
+    if (range.start > currentPosition) {
+      fragment.append(title.slice(currentPosition, range.start))
+    }
+
+    const mark = document.createElement('mark')
+    mark.textContent = title.slice(range.start, range.end)
+    fragment.append(mark)
+    currentPosition = range.end
+  })
+
+  if (currentPosition < title.length) {
+    fragment.append(title.slice(currentPosition))
+  }
+
+  if (element.innerText !== title) {
+    element.replaceChildren(fragment)
+  }
+}
+
 const CardHeader: React.FC<CardHeaderProps> = ({
   title,
   emoji,
@@ -105,8 +144,68 @@ const CardHeader: React.FC<CardHeaderProps> = ({
   onToggleCollapse,
   onTitleChange,
 }) => {
+  const titleEditingRef = React.useRef(false)
+  const syncedTitleRef = React.useRef<{ title: string; query: string; fuzzy: boolean } | null>(null)
+  const headerRef = React.useRef<HTMLElement>(null)
+
+  // Publish the header height so sibling sticky elements (e.g. the note editor
+  // toolbar) can stick right below it even when the header wraps on small screens.
+  React.useEffect(() => {
+    const header = headerRef.current
+    const container = header?.parentElement
+
+    if (!header || !container) {
+      return
+    }
+
+    const publishHeight = () => {
+      container.style.setProperty('--mavis-note-header-height', `${header.offsetHeight}px`)
+    }
+
+    publishHeight()
+
+    if (typeof ResizeObserver === 'undefined') {
+      return
+    }
+
+    const observer = new ResizeObserver(publishHeight)
+    observer.observe(header)
+
+    return () => {
+      observer.disconnect()
+      container.style.removeProperty('--mavis-note-header-height')
+    }
+  }, [])
+
+  // The title is a contentEditable: the browser owns its text while the user types.
+  // Rendering React children into it makes React append to the user's text on every
+  // re-render (autosave/AI), duplicating the title, so we sync committed changes into
+  // the DOM imperatively instead — and only when the committed content actually changed.
+  React.useLayoutEffect(() => {
+    const element = titleRef.current
+    const synced = syncedTitleRef.current
+
+    if (
+      !element ||
+      titleEditingRef.current ||
+      (synced &&
+        synced.title === title &&
+        synced.query === searchContent &&
+        synced.fuzzy === fuzzySearchEnabled)
+    ) {
+      return
+    }
+
+    syncTitleContent(element, title, searchContent, fuzzySearchEnabled)
+    syncedTitleRef.current = {
+      title,
+      query: searchContent,
+      fuzzy: fuzzySearchEnabled,
+    }
+  }, [title, searchContent, fuzzySearchEnabled, titleRef])
+
   return (
-    <HeaderContainer>
+    <HeaderContainer ref={headerRef}>
       <TitleBox>
         <SelectButton
           title={selected ? 'Unselect note' : 'Select note'}
@@ -142,14 +241,21 @@ const CardHeader: React.FC<CardHeaderProps> = ({
           contentEditable={!readOnly}
           suppressContentEditableWarning
           data-placeholder="🙋 Give me a name"
-          onBlur={(e) => onTitleChange(e.currentTarget.innerText)}
-        >
-          <SearchHighlight
-            text={title}
-            query={searchContent}
-            fuzzySearchEnabled={fuzzySearchEnabled}
-          />
-        </Title>
+          onFocus={() => {
+            titleEditingRef.current = true
+          }}
+          onBlur={(e) => {
+            titleEditingRef.current = false
+            const committed = e.currentTarget.innerText
+            syncedTitleRef.current = {
+              title: committed,
+              query: searchContent,
+              fuzzy: fuzzySearchEnabled,
+            }
+            syncTitleContent(e.currentTarget, committed, searchContent, fuzzySearchEnabled)
+            onTitleChange(committed)
+          }}
+        />
       </TitleBox>
 
       <Toolbox>
@@ -413,6 +519,13 @@ const Title = styled.span`
 
   &:focus {
     outline: none;
+  }
+
+  mark {
+    border-radius: 2px;
+    padding: 0 1px;
+    background: #fde047;
+    color: #713f12;
   }
 
   @media (max-width: 560px) {

@@ -5,6 +5,7 @@ import { FiSearch, FiX } from 'react-icons/fi'
 import EmojiPicker from 'emoji-picker-react'
 
 import { searchEmojiCatalog } from '../utils/emojiSearch'
+import { addRecentEmoji, getRecentEmojis, subscribeToRecentEmojis } from '../utils/recentEmojis'
 
 interface FloatingEmojiPickerProps {
   emoji: string
@@ -29,8 +30,19 @@ const FloatingEmojiPicker: React.FC<FloatingEmojiPickerProps> = ({
   dropdownRef,
 }) => {
   const [query, setQuery] = React.useState('')
+  const [recentEmojis, setRecentEmojis] = React.useState<string[]>(() => getRecentEmojis())
   const [position, setPosition] = React.useState<PickerPosition | null>(null)
   const searchResults = React.useMemo(() => searchEmojiCatalog(query), [query])
+
+  React.useEffect(() => subscribeToRecentEmojis(setRecentEmojis), [])
+
+  const handleEmojiSelected = React.useCallback(
+    (selectedEmoji: string) => {
+      addRecentEmoji(selectedEmoji)
+      onEmojiSelected(selectedEmoji)
+    },
+    [onEmojiSelected]
+  )
 
   React.useLayoutEffect(() => {
     const updatePosition = () => {
@@ -74,6 +86,7 @@ const FloatingEmojiPicker: React.FC<FloatingEmojiPickerProps> = ({
       ref={dropdownRef}
       role="dialog"
       aria-label="Emoji picker"
+      data-emoji-picker="true"
       style={{ top: position.top, left: position.left, width: position.width }}
       onMouseDown={(event) => event.stopPropagation()}
       onClick={(event) => event.stopPropagation()}
@@ -110,7 +123,7 @@ const FloatingEmojiPicker: React.FC<FloatingEmojiPickerProps> = ({
                   type="button"
                   title={result.name}
                   aria-label={result.name}
-                  onClick={() => onEmojiSelected(result.emoji)}
+                  onClick={() => handleEmojiSelected(result.emoji)}
                 >
                   {result.emoji}
                 </SearchResultButton>
@@ -121,18 +134,38 @@ const FloatingEmojiPicker: React.FC<FloatingEmojiPickerProps> = ({
           )}
         </SearchResults>
       ) : (
-        <EmojiPicker
-          searchDisabled
-          width="100%"
-          height={300}
-          previewConfig={{ showPreview: false }}
-          style={{ width: '100%', height: 300, border: 0, boxShadow: 'none' }}
-          onEmojiClick={(emojiData) => onEmojiSelected(emojiData.emoji)}
-        />
+        <>
+          {recentEmojis.length > 0 && (
+            <RecentSection aria-label="Recently used emojis">
+              <RecentHeading>Recently used</RecentHeading>
+              <SearchGrid>
+                {recentEmojis.map((recentEmoji, index) => (
+                  <SearchResultButton
+                    key={`${recentEmoji}-${index}`}
+                    type="button"
+                    title={`Use ${recentEmoji}`}
+                    aria-label={`Use ${recentEmoji}`}
+                    onClick={() => handleEmojiSelected(recentEmoji)}
+                  >
+                    {recentEmoji}
+                  </SearchResultButton>
+                ))}
+              </SearchGrid>
+            </RecentSection>
+          )}
+          <EmojiPicker
+            searchDisabled
+            width="100%"
+            height={300}
+            previewConfig={{ showPreview: false }}
+            style={{ width: '100%', height: 300, border: 0, boxShadow: 'none' }}
+            onEmojiClick={(emojiData) => handleEmojiSelected(emojiData.emoji)}
+          />
+        </>
       )}
 
       {emoji && (
-        <RemoveEmojiButton type="button" onClick={() => onEmojiSelected('')}>
+        <RemoveEmojiButton type="button" onClick={() => handleEmojiSelected('')}>
           Remove emoji
         </RemoveEmojiButton>
       )}
@@ -157,6 +190,22 @@ const PickerContainer = styled.div`
   border-radius: 14px;
   background: var(--mavis-surface);
   box-shadow: 0 12px 32px rgba(15, 23, 42, 0.2);
+`
+
+const RecentSection = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+`
+
+const RecentHeading = styled.span`
+  padding: 0 2px;
+  color: var(--mavis-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 `
 
 const SearchInputContainer = styled.div`
