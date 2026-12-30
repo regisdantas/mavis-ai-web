@@ -17,6 +17,7 @@ import { getTagPinPreferences, saveTagPinPreferences } from '../../services/tagP
 import { useDashboard } from './context/DashboardContext'
 import { ExplorerSideBar } from './components/ExplorerSideBar'
 import { NotesList } from './components/NotesList'
+import { Card } from './components/Card/Card'
 import { Chat } from './components/Chat'
 import { ChatToolbar } from './components/ChatToolbar'
 import { ChatSideBar } from './components/ChatSideBar'
@@ -181,6 +182,8 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
   const [chatSessionsExpanded, setChatSessionsExpanded] = React.useState(false)
   const [activeMobileView, setActiveMobileView] = React.useState<'notes' | 'chat'>('notes')
   const [notesLocked, setNotesLocked] = React.useState(false)
+  const [dockedNoteId, setDockedNoteId] = React.useState<string | null>(null)
+  const [chatPanelTab, setChatPanelTab] = React.useState<'chat' | 'note'>('chat')
   const [explorerWidth, setExplorerWidth] = React.useState(() =>
     readStoredNumber(
       EXPLORER_WIDTH_KEY,
@@ -471,6 +474,19 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
       current.filter((id) => entries.some((entry) => entry.id === id))
     )
   }, [entries])
+
+  React.useEffect(() => {
+    setDockedNoteId((current) =>
+      current && entries.some((entry) => entry.id === current) ? current : null
+    )
+  }, [entries])
+
+  // When the docked note goes away (deleted/trashed), fall back to the chat tab.
+  React.useEffect(() => {
+    if (!dockedNoteId) {
+      setChatPanelTab('chat')
+    }
+  }, [dockedNoteId])
 
   const handleRenameTag = async (oldTag: string, newTag: string) => {
     if (notesLocked) return
@@ -864,6 +880,34 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
     }
   }
 
+  const handleOpenNoteInChat = React.useCallback((id: string) => {
+    setDockedNoteId(id)
+    setChatPanelTab('note')
+    setChatMinimized(false)
+    setActiveMobileView('chat')
+  }, [])
+
+  const handleCloseDockedNote = React.useCallback(() => {
+    setDockedNoteId(null)
+    setChatPanelTab('chat')
+  }, [])
+
+  const dockedNote = React.useMemo(
+    () => (dockedNoteId ? entries.find((entry) => entry.id === dockedNoteId) ?? null : null),
+    [dockedNoteId, entries]
+  )
+
+  const dockedNoteTitle = React.useMemo(() => {
+    if (!dockedNote) {
+      return undefined
+    }
+
+    const content = parseNoteContent(dockedNote.content, isJsonString)
+    const title = typeof content.title === 'string' ? content.title.trim() : ''
+
+    return title || 'Note'
+  }, [dockedNote])
+
   return (
     <Workspace>
       <ChatAiProvider
@@ -913,6 +957,10 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
             menuExpanded={chatSessionsExpanded}
             setMenuExpanded={setChatSessionsExpanded}
             mobileActive={activeMobileView === 'chat'}
+            dockedNoteTitle={dockedNoteTitle}
+            activeTab={chatPanelTab}
+            onTabChange={setChatPanelTab}
+            onCloseDockedNote={dockedNote ? handleCloseDockedNote : undefined}
           />
         </HeaderPortal>
         <PanelScroller onScroll={handlePanelScroll}>
@@ -970,6 +1018,7 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
                   noteAssistant={noteAssistant}
                   onEditorFocus={handleEditorFocus}
                   onEditorBlur={handleEditorBlur}
+                  onOpenNoteInChat={handleOpenNoteInChat}
                 />
               )}
             </NotesPanel>
@@ -995,6 +1044,35 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
             $share={1 - notesShare}
           >
             <ChatPanel ref={chatPanelRef} minimized={chatMinimized} otherMinimized={notesMinimized}>
+              {dockedNote && (
+                <DockedNoteView hidden={chatPanelTab !== 'note'} data-testid="docked-note">
+                  <Card
+                    key={dockedNote.id}
+                    id={dockedNote.id}
+                    date={dockedNote.date}
+                    number={0}
+                    content={dockedNote.content}
+                    emoji={dockedNote.emoji}
+                    searchContent=""
+                    fuzzySearchEnabled={false}
+                    onChangeContent={handleChangeEntry}
+                    onChangeDate={handleUpdateEntryDate}
+                    onDuplicateNote={handleDuplicateNoteFromOptions}
+                    onArchiveNote={handleArchiveNoteFromOptions}
+                    onDeleteNote={handleDeleteNoteFromOptions}
+                    tags={pickerTags}
+                    selected={selectedNoteIds.includes(dockedNote.id)}
+                    onToggleSelection={toggleNoteSelection}
+                    templateOptions={templateOptions}
+                    notesLocked={notesLocked}
+                    noteAssistant={noteAssistant}
+                    onEditorFocus={handleEditorFocus}
+                    onEditorBlur={handleEditorBlur}
+                    onChangeEmoji={handleUpdateEntryEmoji}
+                    onOpenNoteInChat={handleOpenNoteInChat}
+                  />
+                </DockedNoteView>
+              )}
               <Chat
                 uid={user?.uid || ''}
                 selectedNotesText={selectedNotesText}
@@ -1002,6 +1080,8 @@ const Dashboard: React.FC<DashboardProps> = ({ explorerExpanded, setExplorerExpa
                 notesCount={selectedNoteIds.length}
                 clearSelectedNotes={clearSelectedNotes}
                 onShowArtifactNote={handleShowArtifactNote}
+                noteDocked={Boolean(dockedNote)}
+                activeTab={chatPanelTab}
               />
             </ChatPanel>
             <ChatSideBar
@@ -1141,6 +1221,40 @@ const ChatPanel = styled.div<{ minimized: boolean; otherMinimized: boolean }>`
   @media (max-width: 768px) {
     flex: ${({ minimized }) => (minimized ? '0' : '1 1 0')};
     max-width: none;
+    margin: 0;
+  }
+`
+
+const DockedNoteView = styled.div<{ hidden?: boolean }>`
+  display: ${({ hidden }) => (hidden ? 'none' : 'flex')};
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--mavis-scrollbar) var(--mavis-panel);
+  background: var(--mavis-panel);
+
+  &::-webkit-scrollbar {
+    width: 12px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: var(--mavis-panel);
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: var(--mavis-scrollbar);
+    border-radius: 6px;
+    border: 2px solid var(--mavis-panel);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--mavis-border-strong);
+  }
+
+  /* The docked note reuses the notes-list card, but there is no list wrapper here. */
+  > div {
     margin: 0;
   }
 `

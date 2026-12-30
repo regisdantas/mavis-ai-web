@@ -92,6 +92,10 @@ jest.mock('./components/NotesList', () => ({
   NotesList: () => <div data-testid="notes-list" />,
 }))
 
+jest.mock('./components/Card/Card', () => ({
+  Card: () => <div data-testid="note-card" />,
+}))
+
 jest.mock('./components/Chat', () => ({
   Chat: () => <div data-testid="chat" />,
 }))

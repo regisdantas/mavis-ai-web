@@ -86,6 +86,7 @@ interface ICardProps {
   noteAssistant: NoteAIControls
   onEditorFocus: (id: string, textarea: HTMLTextAreaElement) => void
   onEditorBlur: (id: string, textarea: HTMLTextAreaElement) => void
+  onOpenNoteInChat: (id: string) => void
 }
 
 export const Card: React.FC<ICardProps> = ({
@@ -109,6 +110,7 @@ export const Card: React.FC<ICardProps> = ({
   noteAssistant,
   onEditorFocus,
   onEditorBlur,
+  onOpenNoteInChat,
 }) => {
   const [editingContent, setEditingContent] = React.useState(false)
   const [toolboxOpen, setToolboxOpen] = React.useState(false)
@@ -575,6 +577,7 @@ export const Card: React.FC<ICardProps> = ({
             )
           }}
           onTitleChange={(title) => saveCurrentDraft(undefined, title)}
+          onOpenNoteInChat={() => onOpenNoteInChat(id)}
         />
 
         {!objContent.collapsed && (

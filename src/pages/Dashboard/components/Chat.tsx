@@ -43,6 +43,8 @@ interface ChatProps {
   notesCount: number
   clearSelectedNotes: () => void
   onShowArtifactNote?: (entryId: string) => void
+  noteDocked?: boolean
+  activeTab?: 'chat' | 'note'
 }
 
 export const Chat: React.FC<ChatProps> = ({
@@ -52,8 +54,11 @@ export const Chat: React.FC<ChatProps> = ({
   notesCount,
   clearSelectedNotes,
   onShowArtifactNote,
+  noteDocked = false,
+  activeTab = 'chat',
 }) => {
   const [isExpanded, setIsExpanded] = React.useState(false)
+  const showChat = !noteDocked || activeTab === 'chat'
   const {
     prompt,
     setPrompt,
@@ -218,7 +223,7 @@ export const Chat: React.FC<ChatProps> = ({
   }, [])
 
   return (
-    <ChatContainer>
+    <ChatContainer $hidden={!showChat} data-testid="chat-container">
       <ChatHistoryArea>
         <ChatHistory
           ref={chatHistoryRef}
@@ -898,9 +903,9 @@ const HarnessToggleButton = styled(IconButton)<{ $enabled: boolean }>`
   }
 `
 
-const ChatContainer = styled.div`
+const ChatContainer = styled.div<{ $hidden?: boolean }>`
+  display: ${({ $hidden }) => ($hidden ? 'none' : 'flex')};
   width: 100%;
-  display: flex;
   flex-direction: column;
   height: 100%;
   background: var(--mavis-page);

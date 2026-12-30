@@ -127,6 +127,56 @@ describe('responsive dashboard toolbar menus', () => {
     }
   })
 
+  it('shows a chat tab alone when no note is docked', () => {
+    render(
+      <ChatToolbar
+        onClearAll={jest.fn()}
+        panelWidth={320}
+        toolbarOffset={0}
+        minimized={false}
+        setMinimized={jest.fn()}
+        menuExpanded={false}
+        setMenuExpanded={jest.fn()}
+      />
+    )
+
+    expect(screen.queryByRole('tablist')).toBeNull()
+    expect(screen.getByText('Chat')).toBeTruthy()
+  })
+
+  it('switches between the chat and note tabs and closes the docked note', () => {
+    const onTabChange = jest.fn()
+    const onCloseDockedNote = jest.fn()
+
+    render(
+      <ChatToolbar
+        onClearAll={jest.fn()}
+        panelWidth={320}
+        toolbarOffset={0}
+        minimized={false}
+        setMinimized={jest.fn()}
+        menuExpanded={false}
+        setMenuExpanded={jest.fn()}
+        dockedNoteTitle=""
+        activeTab="note"
+        onTabChange={onTabChange}
+        onCloseDockedNote={onCloseDockedNote}
+      />
+    )
+
+    const chatTab = screen.getByRole('tab', { name: 'Chat' })
+    const noteTab = screen.getByRole('tab', { name: 'Note' })
+
+    expect(chatTab.getAttribute('aria-selected')).toBe('false')
+    expect(noteTab.getAttribute('aria-selected')).toBe('true')
+
+    fireEvent.click(chatTab)
+    expect(onTabChange).toHaveBeenCalledWith('chat')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close note' }))
+    expect(onCloseDockedNote).toHaveBeenCalled()
+  })
+
   it('uses the chat title font size for the notes explorer title', () => {
     const originalWidth = window.innerWidth
     Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1440 })

@@ -25,6 +25,7 @@ interface NotesListProps {
   noteAssistant: NoteAIControls
   onEditorFocus: (id: string, textarea: HTMLTextAreaElement) => void
   onEditorBlur: (id: string, textarea: HTMLTextAreaElement) => void
+  onOpenNoteInChat: (id: string) => void
 }
 
 export const NotesList: React.FC<NotesListProps> = ({
@@ -46,6 +47,7 @@ export const NotesList: React.FC<NotesListProps> = ({
   noteAssistant,
   onEditorFocus,
   onEditorBlur,
+  onOpenNoteInChat,
 }) => {
   return (
     <EntryList>
@@ -78,6 +80,7 @@ export const NotesList: React.FC<NotesListProps> = ({
             onEditorFocus={onEditorFocus}
             onEditorBlur={onEditorBlur}
             onChangeEmoji={onChangeEmoji}
+            onOpenNoteInChat={onOpenNoteInChat}
           />
         </div>
       ))}

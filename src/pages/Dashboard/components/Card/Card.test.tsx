@@ -195,7 +195,8 @@ const renderCard = (
   onChangeEmoji = jest.fn(async (_id: string, _emoji: string) => {}),
   onDuplicateNote = jest.fn(async (_id: string) => {}),
   onArchiveNote = jest.fn(async (_id: string) => {}),
-  onDeleteNote = jest.fn(async (_id: string) => {})
+  onDeleteNote = jest.fn(async (_id: string) => {}),
+  onOpenNoteInChat = jest.fn((_id: string) => {})
 ) => {
   const content = JSON.stringify({
     title: 'Test note',
@@ -228,6 +229,7 @@ const renderCard = (
       noteAssistant={createNoteAssistant()}
       onEditorFocus={jest.fn()}
       onEditorBlur={jest.fn()}
+      onOpenNoteInChat={onOpenNoteInChat}
     />
   )
 
@@ -316,6 +318,29 @@ describe('Card global edit lock and draft autosave', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Options' }))
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
     expect(onDeleteNote).toHaveBeenCalledWith('note-1')
+  })
+
+  it('opens the note in the chat panel from the options menu', () => {
+    const onOpenNoteInChat = jest.fn((_id: string) => {})
+    renderCard(
+      false,
+      undefined,
+      'Original text',
+      '',
+      false,
+      [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      onOpenNoteInChat
+    )
+
+    fireEvent.click(screen.getByRole('button', { name: 'Options' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Split horizontal' }))
+
+    expect(onOpenNoteInChat).toHaveBeenCalledWith('note-1')
+    expect(screen.queryByRole('menu', { name: 'Options' })).toBeNull()
   })
 
   it('places the favorite toggle immediately before note options', () => {
@@ -428,6 +453,7 @@ describe('Card global edit lock and draft autosave', () => {
       noteAssistant: createNoteAssistant(),
       onEditorFocus: jest.fn(),
       onEditorBlur: jest.fn(),
+      onOpenNoteInChat: jest.fn(),
     }
     const { rerender } = render(<Card {...props} />)
 
@@ -491,6 +517,7 @@ describe('Card global edit lock and draft autosave', () => {
         noteAssistant={createNoteAssistant()}
         onEditorFocus={jest.fn()}
         onEditorBlur={jest.fn()}
+        onOpenNoteInChat={jest.fn()}
       />
     )
 
@@ -735,6 +762,7 @@ describe('Card global edit lock and draft autosave', () => {
         noteAssistant={noteAssistant}
         onEditorFocus={jest.fn()}
         onEditorBlur={jest.fn()}
+        onOpenNoteInChat={jest.fn()}
       />
     )
 
@@ -788,6 +816,7 @@ describe('Card global edit lock and draft autosave', () => {
         noteAssistant={createNoteAssistant()}
         onEditorFocus={jest.fn()}
         onEditorBlur={jest.fn()}
+        onOpenNoteInChat={jest.fn()}
       />
     )
 
@@ -821,6 +850,7 @@ describe('Card global edit lock and draft autosave', () => {
         noteAssistant={createNoteAssistant()}
         onEditorFocus={jest.fn()}
         onEditorBlur={jest.fn()}
+        onOpenNoteInChat={jest.fn()}
       />
     )
 
@@ -850,6 +880,7 @@ describe('Card global edit lock and draft autosave', () => {
         noteAssistant={createNoteAssistant()}
         onEditorFocus={jest.fn()}
         onEditorBlur={jest.fn()}
+        onOpenNoteInChat={jest.fn()}
       />
     )
 
@@ -891,6 +922,7 @@ describe('Card harness session tag', () => {
         noteAssistant={createNoteAssistant()}
         onEditorFocus={jest.fn()}
         onEditorBlur={jest.fn()}
+        onOpenNoteInChat={jest.fn()}
       />
     )
   }

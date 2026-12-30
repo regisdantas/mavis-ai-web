@@ -843,4 +843,26 @@ describe('Chat', () => {
 
     await waitFor(() => expect(screen.queryByRole('menu', { name: 'Chat options' })).toBeNull())
   })
+
+  it('hides the chat while a docked note tab is active', () => {
+    mockUseChatAi.mockReturnValue(
+      makeChatAiValue([{ id: 'user-1', role: 'user', content: 'Hello' }])
+    )
+
+    const props = {
+      uid: 'user-id',
+      selectedNotesText: '',
+      noteTitles: [],
+      notesCount: 0,
+      clearSelectedNotes: jest.fn(),
+      noteDocked: true,
+    }
+    const { rerender } = render(<Chat {...props} activeTab="note" />)
+
+    expect(window.getComputedStyle(screen.getByTestId('chat-container')).display).toBe('none')
+
+    rerender(<Chat {...props} activeTab="chat" />)
+
+    expect(window.getComputedStyle(screen.getByTestId('chat-container')).display).not.toBe('none')
+  })
 })

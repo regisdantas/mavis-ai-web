@@ -2,6 +2,7 @@ import React from 'react'
 import styled from 'styled-components'
 import {
   FiArchive,
+  FiColumns,
   FiCopy,
   FiMoreVertical,
   FiSmile,
@@ -62,6 +63,7 @@ interface CardHeaderProps {
   onDeleteNote: () => void
   onToggleCollapse: () => void
   onTitleChange: (title: string) => void
+  onOpenNoteInChat: () => void
 }
 
 const syncTitleContent = (
@@ -143,6 +145,7 @@ const CardHeader: React.FC<CardHeaderProps> = ({
   onDeleteNote,
   onToggleCollapse,
   onTitleChange,
+  onOpenNoteInChat,
 }) => {
   const titleEditingRef = React.useRef(false)
   const syncedTitleRef = React.useRef<{ title: string; query: string; fuzzy: boolean } | null>(null)
@@ -310,6 +313,19 @@ const CardHeader: React.FC<CardHeaderProps> = ({
               >
                 <FiType />
                 <span>Template</span>
+              </ToolboxMenuButton>
+              <ToolboxMenuButton
+                type="button"
+                role="menuitem"
+                title="Open this note beside the chat"
+                disabled={readOnly}
+                onClick={() => {
+                  setToolboxOpen(false)
+                  onOpenNoteInChat()
+                }}
+              >
+                <FiColumns />
+                <span>Split horizontal</span>
               </ToolboxMenuButton>
               <ToolboxMenuSeparator role="separator" />
               <ToolboxMenuButton
